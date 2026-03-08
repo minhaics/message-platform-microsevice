@@ -63,6 +63,90 @@ services:
     networks:
       - messenger-network
 
+  # 🛡️ API Gateway Service (Guardian Mode)
+  gateway-service:
+    build:
+      context: ./services/gateway_service
+    container_name: messenger-gateway
+    restart: always
+    ports:
+      - "8080:8000"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      CHAT_SERVICE_URL: http://chat-service:8000
+      AUTH_SECRET_KEY: "7b8a9c2d1e4f3a2b1c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a"
+    depends_on:
+      - redis
+      - auth-service
+    networks:
+      - messenger-network
+
+  # 🔐 Auth Service (Identity Layer)
+  auth-service:
+    build:
+      context: ./services/auth_service
+    container_name: messenger-auth
+    restart: always
+    ports:
+      - "8001:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      AUTH_DB_NAME: auth_db
+      DB_USER: admin
+      DB_PASSWORD: admin_password
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - messenger-network
+
+  # 👤 User Service (Social Layer)
+  user-service:
+    build:
+      context: ./services/user_service
+    container_name: messenger-user
+    restart: always
+    ports:
+      - "8002:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      USER_DB_NAME: user_db
+      DB_USER: admin
+      DB_PASSWORD: admin_password
+    depends_on:
+      - postgres
+    networks:
+      - messenger-network
+
+  # 💬 Chat Service (Real-time Layer)
+  chat-service:
+    build:
+      context: ./services/chat_service
+    container_name: messenger-chat
+    restart: always
+    ports:
+      - "8003:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CHAT_DB_NAME: chat_db
+      DB_USER: admin
+      DB_PASSWORD: admin_password
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - messenger-network
+
 networks:
   messenger-network:
     driver: bridge
