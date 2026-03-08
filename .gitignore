@@ -1,0 +1,40 @@
+# 📁 System & Environment
+.env
+.env.local
+.DS_Store
+*.swp
+*.log
+
+# 🧪 Infrastructure & Local Volumes
+# Do not commit raw database files
+infrastructure/postgres/data/
+postgres_data/
+redis_data/
+rabbitmq_data/
+minio_data/
+
+# 📦 Dependency Directories (Global)
+node_modules/
+dist/
+build/
+.next/
+out/
+.env.production
+
+# 🐍 Python (Microservices)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# 📞 gRPC Generated Files (Optional: Some commit, others don't. Given we regenerate them often, we can ignore if desired)
+# services/**/generated/
+
+# 🖼️ Media/Artifacts
+# (Optional: If they are large, ignore them or use Git LFS)
