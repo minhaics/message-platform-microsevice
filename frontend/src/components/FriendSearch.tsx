@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
 
-export default function FriendSearch() {
+export default function FriendSearch({ onSelectFriend }: { onSelectFriend?: (u: any) => void }) {
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -54,12 +54,20 @@ export default function FriendSearch() {
                             <img src={u.avatar_url} className="w-10 h-10 rounded-full" alt="avatar" />
                             <span className="font-medium text-slate-200">@{u.username}</span>
                         </div>
-                        <button
-                            onClick={() => sendRequest(u.id)}
-                            className="text-xs bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded-full hover:bg-emerald-600/40 transition-all font-bold"
-                        >
-                            Connect
-                        </button>
+                        <div className="flex gap-2">
+                            <button
+                                onClick={() => onSelectFriend && onSelectFriend(u)}
+                                className="text-xs bg-sky-600/20 text-sky-400 border border-sky-500/30 px-3 py-1 rounded-full hover:bg-sky-600/40 transition-all font-bold"
+                            >
+                                Chat
+                            </button>
+                            <button
+                                onClick={() => sendRequest(u.id)}
+                                className="text-xs bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded-full hover:bg-emerald-600/40 transition-all font-bold"
+                            >
+                                Connect
+                            </button>
+                        </div>
                     </div>
                 ))}
             </div>

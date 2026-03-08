@@ -7,10 +7,12 @@ import { apiFetch } from "@/lib/api";
 import FriendSearch from "@/components/FriendSearch";
 import FileUploader from "@/components/FileUploader";
 import NotificationCenter from "@/components/NotificationCenter";
+import ChatWindow from "@/components/ChatWindow";
 
 export default function Dashboard() {
     const router = useRouter();
     const [user, setUser] = useState<any>(null);
+    const [selectedFriend, setSelectedFriend] = useState<any>(null);
 
     useEffect(() => {
         const storedUser = localStorage.getItem("user");
@@ -77,21 +79,19 @@ export default function Dashboard() {
                                 </div>
                             </div>
                         </div>
-                    </div>
-
-                    <div className="space-y-6">
-                        <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700 h-full flex flex-col justify-center items-center text-center space-y-4">
-                            <div className="p-4 bg-sky-500/10 rounded-full">
-                                <svg className="w-12 h-12 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
-                                </svg>
+                        {selectedFriend ? (
+                            <ChatWindow friendId={selectedFriend.id} friendName={selectedFriend.username} />
+                        ) : (
+                            <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700 h-full flex flex-col justify-center items-center text-center space-y-4">
+                                <div className="p-4 bg-sky-500/10 rounded-full">
+                                    <svg className="w-12 h-12 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
+                                    </svg>
+                                </div>
+                                <h3 className="text-xl font-bold">Real-time Chat</h3>
+                                <p className="text-sm text-slate-400">Select a friend from search to start a real-time conversation.</p>
                             </div>
-                            <h3 className="text-xl font-bold">Real-time Chat</h3>
-                            <p className="text-sm text-slate-400">WebSocket connection is ready. Start a conversation with your friends.</p>
-                            <button className="bg-sky-600 w-full py-2 rounded-lg font-bold opacity-50 cursor-not-allowed">
-                                Coming in Phase 4
-                            </button>
-                        </div>
+                        )}
                     </div>
                 </div>
 
