@@ -22,6 +22,8 @@ SERVICES = {
     "auth": os.getenv("AUTH_SERVICE_URL", "http://localhost:8001"),
     "user": os.getenv("USER_SERVICE_URL", "http://localhost:8002"),
     "chat": os.getenv("CHAT_SERVICE_URL", "http://localhost:8003"),
+    "storage": os.getenv("STORAGE_SERVICE_URL", "http://localhost:8004"),
+    "notification": os.getenv("NOTIFICATION_SERVICE_URL", "http://localhost:8005"),
 }
 
 # 🛠️ Async HTTP Client (Pooled for high performance)
@@ -51,7 +53,7 @@ async def gateway_proxy(
 
     # 🛡️ Step 2: Security Check (Auth Guard)
     # Public endpoints: auth/login, auth/register, auth/health
-    is_public = (service_name == "auth" and path in ["login", "register", "health"])
+    is_public = (service_name == "auth" and path in ["login", "register", "health"]) or (path == "health")
     
     user_payload = None
     if not is_public:

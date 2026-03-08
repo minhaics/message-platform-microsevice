@@ -77,10 +77,14 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8000
       USER_SERVICE_URL: http://user-service:8000
       CHAT_SERVICE_URL: http://chat-service:8000
+      STORAGE_SERVICE_URL: http://storage-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
       AUTH_SECRET_KEY: "7b8a9c2d1e4f3a2b1c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a"
     depends_on:
       - redis
       - auth-service
+      - storage-service
+      - notification-service
     networks:
       - messenger-network
 
@@ -120,8 +124,45 @@ services:
       USER_DB_NAME: user_db
       DB_USER: admin
       DB_PASSWORD: admin_password
+      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
     depends_on:
       - postgres
+    networks:
+      - messenger-network
+
+  # 📦 Storage Service (Multimedia Layer)
+  storage-service:
+    build:
+      context: ./services/storage_service
+    container_name: messenger-storage
+    ports:
+      - "8004:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      STORAGE_DB_NAME: storage_db
+      DB_USER: admin
+      DB_PASSWORD: admin_password
+      MINIO_ENDPOINT: messenger-minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin_password
+    depends_on:
+      - postgres
+      - minio
+    networks:
+      - messenger-network
+
+  # 🔔 Notification Service (Event Hub)
+  notification-service:
+    build:
+      context: ./services/notification_service
+    container_name: messenger-notification
+    ports:
+      - "8005:8000"
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
+    depends_on:
+      - rabbitmq
     networks:
       - messenger-network
 
@@ -141,6 +182,7 @@ services:
       CHAT_DB_NAME: chat_db
       DB_USER: admin
       DB_PASSWORD: admin_password
+      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
     depends_on:
       - postgres
       - redis

@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package messenger.storage;
+
+import "common.proto";
+
+// 📦 Smart Storage Service
+service StorageService {
+  // Get a temporary URL to upload directly to MinIO (Optimization)
+  rpc GetUploadUrl(UploadRequest) returns (UploadResponse);
+  
+  // Internal: Get metadata for a file
+  rpc GetFileDetails(FileRequest) returns (FileResponse);
+}
+
+message UploadRequest {
+  string user_id = 1;
+  string filename = 2;
+  string content_type = 3;
+}
+
+message UploadResponse {
+  string upload_url = 1;
+  string file_id = 2;
+}
+
+message FileRequest {
+  string file_id = 1;
+}
+
+message FileResponse {
+  string file_id = 1;
+  string url = 2;
+  string file_type = 3;
+  int64 size = 4;
+}

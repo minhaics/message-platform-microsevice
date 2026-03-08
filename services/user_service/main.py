@@ -3,11 +3,33 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from typing import List
 import uuid
+import os
+import json
+import aio_pika
 
 from database import engine, Base, get_db
 import models
 
 app = FastAPI(title="Messenger User Service", version="1.0.0")
+
+# 🐇 RabbitMQ Connection Wrapper
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
+
+async def emit_event(routing_key: str, payload: dict):
+    """Publish a system-wide event via RabbitMQ."""
+    try:
+        connection = await aio_pika.connect_robust(RABBITMQ_URL)
+        async with connection:
+            channel = await connection.channel()
+            exchange = await channel.declare_exchange("messenger_events", aio_pika.ExchangeType.TOPIC)
+            
+            message = aio_pika.Message(
+                body=json.dumps(payload).encode(),
+                delivery_mode=aio_pika.DeliveryMode.PERSISTENT
+            )
+            await exchange.publish(message, routing_key=routing_key)
+    except Exception as e:
+        print(f"❌ RabbitMQ Publish Error: {e}")
 
 @app.on_event("startup")
 async def startup():
@@ -45,6 +67,14 @@ async def send_friend_request(
     except:
         raise HTTPException(status_code=400, detail="Request already exists.")
     
+    # 🐇 TRIGGER NOTIFICATION EVENT
+    await emit_event("notify.friend_request", {
+        "type": "FRIEND_REQUEST",
+        "receiver_id": friend_id,
+        "sender_id": user_id,
+        "message": f"User {user_id} wants to be your friend!"
+    })
+
     return {"message": "Friend request sent."}
 
 # ✅ Accept Friend Request

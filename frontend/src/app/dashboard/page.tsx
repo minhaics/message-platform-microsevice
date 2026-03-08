@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import FriendSearch from "@/components/FriendSearch";
+import FileUploader from "@/components/FileUploader";
+import NotificationCenter from "@/components/NotificationCenter";
 
 export default function Dashboard() {
     const router = useRouter();
@@ -41,7 +43,8 @@ export default function Dashboard() {
 
     return (
         <div className="min-h-screen bg-slate-900 p-8 text-slate-100 flex flex-col items-center justify-center">
-            <div className="max-w-2xl w-full bg-slate-800 rounded-3xl p-12 border border-slate-700 shadow-3xl text-center space-y-8">
+            <NotificationCenter />
+            <div className="max-w-4xl w-full bg-slate-800 rounded-3xl p-12 border border-slate-700 shadow-3xl text-center space-y-8">
                 <div className="inline-block p-4 bg-emerald-500/10 rounded-full">
                     <svg className="w-16 h-16 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -57,9 +60,12 @@ export default function Dashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
                     <div className="space-y-6">
                         <FriendSearch />
+                        <FileUploader />
+                    </div>
 
+                    <div className="space-y-6">
                         <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700">
-                            <h2 className="text-xl font-bold text-emerald-400 mb-4">Account Status</h2>
+                            <h2 className="text-xl font-bold text-emerald-400 mb-4">Cloud Status</h2>
                             <div className="space-y-2 text-sm">
                                 <div className="flex justify-between">
                                     <span className="text-slate-400">Identity:</span>
