@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
+from sqlalchemy import text
 from src.core.config import settings
 from src.core.database import engine, Base
 from src.api.auth import router as auth_router
@@ -24,6 +25,13 @@ async def startup():
     # This is a fallback to ensure tables exist.
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number VARCHAR(20)"))
+        await conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_phone_number "
+                "ON users (phone_number) WHERE phone_number IS NOT NULL"
+            )
+        )
 
 from src.api.saga import router as saga_router
 

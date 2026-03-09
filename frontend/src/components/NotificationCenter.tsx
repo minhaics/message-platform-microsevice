@@ -1,46 +1,45 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuthStore, useChatStore, AppNotification } from "@/store/useStore";
 
 export default function NotificationCenter() {
-    const [notifications, setNotifications] = useState<any[]>([]);
+    const [toasts, setToasts] = useState<AppNotification[]>([]);
+    const user = useAuthStore((state) => state.user);
+    const addNotification = useChatStore((state) => state.addNotification);
 
     useEffect(() => {
-        const userStr = localStorage.getItem("user");
-        if (!userStr) return;
-
-        // In real app, we decode user_id from JWT or store it
-        // For demo, we need user_id. Let's assume user object has it or we fetch it.
-        // Hack for demo: We need the UUID.
-        const token = localStorage.getItem("access_token");
-        if (!token) return;
-
-        // Quick decode JWT for sub (user_id)
-        const base64Url = token.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const payload = JSON.parse(window.atob(base64));
-        const userId = payload.sub;
+        const userId = user?.id || user?.sub;
+        if (!userId) return;
 
         const notificationWsBase = process.env.NEXT_PUBLIC_WS_NOTIFICATION_URL || "ws://localhost:8005";
         const ws = new WebSocket(`${notificationWsBase}/ws/notifications/${userId}`);
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
-            const notificationId = Date.now();
-            setNotifications((prev) => [...prev, { ...data, id: notificationId }]);
+            const notificationId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const notification: AppNotification = {
+                id: notificationId,
+                type: data.type || "NOTIFICATION",
+                message: data.message || "Bạn có thông báo mới.",
+                created_at: data.created_at || new Date().toISOString(),
+                sender_id: data.sender_id,
+            };
+            addNotification(notification);
+            setToasts((prev) => [notification, ...prev].slice(0, 3));
 
             // Auto remove after 5s
             setTimeout(() => {
-                setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+                setToasts((prev) => prev.filter((n) => n.id !== notificationId));
             }, 5000);
         };
 
         return () => ws.close();
-    }, []);
+    }, [user?.id, user?.sub, addNotification]);
 
     return (
         <div className="fixed top-4 right-4 z-50 space-y-2 max-w-sm w-full">
-            {notifications.map((n) => (
+            {toasts.map((n) => (
                 <div key={n.id} className="bg-sky-600 text-white p-4 rounded-xl shadow-2xl border border-sky-400 animate-bounce-short flex items-center gap-3">
                     <div className="bg-white/20 p-2 rounded-full">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

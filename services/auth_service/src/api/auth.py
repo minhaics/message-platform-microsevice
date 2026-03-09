@@ -40,6 +40,7 @@ async def emit_profile_sync_event(user: User) -> None:
             payload = {
                 "id": str(user.id),
                 "username": user.username,
+                "phone_number": user.phone_number,
                 "display_name": user.username,
                 "is_public": True,
             }
@@ -56,15 +57,19 @@ async def emit_profile_sync_event(user: User) -> None:
 
 @router.post("/register", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED)
 async def register(user_in: schemas.UserCreate, db: AsyncSession = Depends(get_db)):
-    res = await db.execute(select(User).filter(
-        (User.username == user_in.username) | (User.email == user_in.email)
-    ))
+    normalized_phone = user_in.phone_number.strip()
+    res = await db.execute(
+        select(User).filter(
+            (User.username == user_in.username) | (User.phone_number == normalized_phone)
+        )
+    )
     if res.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="Username or Email already registered.")
+        raise HTTPException(status_code=400, detail="Username or phone number already registered.")
     
     new_user = User(
         username=user_in.username,
-        email=user_in.email,
+        email=f"{normalized_phone}@phone.local",
+        phone_number=normalized_phone,
         password_hash=security.hash_password(user_in.password),
         token_version=1
     )
@@ -78,9 +83,9 @@ async def register(user_in: schemas.UserCreate, db: AsyncSession = Depends(get_d
 
 @router.post("/login", response_model=schemas.Token)
 async def login(user_in: schemas.UserLogin, db: AsyncSession = Depends(get_db)):
-    identifier = user_in.username.strip()
+    identifier = user_in.identifier.strip()
     res = await db.execute(
-        select(User).filter(or_(User.username == identifier, User.email == identifier))
+        select(User).filter(or_(User.username == identifier, User.phone_number == identifier))
     )
     user = res.scalar_one_or_none()
     

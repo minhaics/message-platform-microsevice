@@ -72,6 +72,7 @@ async def search_users(
         or_(
             Profile.username.ilike(f"%{keyword}%"),
             Profile.display_name.ilike(f"%{keyword}%"),
+            Profile.phone_number.ilike(f"%{keyword}%"),
         )
     )
 
@@ -437,6 +438,7 @@ async def sync_profile(
         profile = Profile(
             id=uid,
             username=user_data.username,
+            phone_number=user_data.phone_number,
             display_name=user_data.display_name or user_data.username,
             bio=user_data.bio,
             avatar_url=user_data.avatar_url,
@@ -445,6 +447,7 @@ async def sync_profile(
         db.add(profile)
     else:
         profile.username = user_data.username
+        profile.phone_number = user_data.phone_number or profile.phone_number
         profile.display_name = user_data.display_name or profile.display_name
         profile.bio = user_data.bio if user_data.bio is not None else profile.bio
         profile.avatar_url = user_data.avatar_url or profile.avatar_url

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 class ProfileOut(BaseModel):
     id: UUID
     username: str
+    phone_number: Optional[str] = None
     display_name: Optional[str] = None
     bio: Optional[str] = None
     avatar_url: Optional[str] = None
@@ -28,6 +29,7 @@ class FriendshipAcceptQuery(BaseModel):
 class SyncProfileRequest(BaseModel):
     id: Optional[UUID] = None
     username: str
+    phone_number: Optional[str] = Field(default=None, pattern=r"^\+?[1-9]\d{8,14}$")
     display_name: Optional[str] = None
     bio: Optional[str] = None
     avatar_url: Optional[str] = None

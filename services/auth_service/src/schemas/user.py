@@ -1,17 +1,17 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from uuid import UUID
 from datetime import datetime
 from typing import Optional
 
 class UserBase(BaseModel):
     username: str
-    email: EmailStr
+    phone_number: str = Field(..., pattern=r"^\+?[1-9]\d{8,14}$")
 
 class UserCreate(UserBase):
     password: str = Field(..., min_length=6)
 
 class UserLogin(BaseModel):
-    username: str
+    identifier: str = Field(..., min_length=3)
     password: str
 
 class UserOut(UserBase):

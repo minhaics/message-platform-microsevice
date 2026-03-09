@@ -39,6 +39,7 @@ async def profile_sync_worker():
                                     profile = Profile(
                                         id=uid,
                                         username=username,
+                                        phone_number=payload.get("phone_number"),
                                         display_name=payload.get("display_name") or username,
                                         bio=payload.get("bio"),
                                         avatar_url=payload.get("avatar_url"),
@@ -47,6 +48,8 @@ async def profile_sync_worker():
                                     session.add(profile)
                                 else:
                                     profile.username = username
+                                    if payload.get("phone_number") is not None:
+                                        profile.phone_number = payload["phone_number"]
                                     if payload.get("display_name") is not None:
                                         profile.display_name = payload["display_name"]
                                     if payload.get("bio") is not None:

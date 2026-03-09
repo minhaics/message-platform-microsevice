@@ -14,14 +14,18 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
     const [input, setInput] = useState("");
     const [replyingTo, setReplyingTo] = useState<any>(null);
     const socketRef = useRef<WebSocket | null>(null);
+    const typingTimeoutRef = useRef<number | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const [userId, setUserId] = useState<string>("");
+    const [isFriendOnline, setIsFriendOnline] = useState<boolean>(false);
+    const [friendLastSeen, setFriendLastSeen] = useState<string | null>(null);
+    const [friendTyping, setFriendTyping] = useState<boolean>(false);
 
     // 🔄 Sync Sidebar Phải (Media Archive) 
     // Dùng useEffect để tránh lỗi "Cannot update component while rendering"
     useEffect(() => {
         onMessagesUpdate(messages);
-    }, [messages]);
+    }, [messages, onMessagesUpdate]);
 
     useEffect(() => {
         const token = localStorage.getItem("access_token");
@@ -45,10 +49,26 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
             }
         };
         loadHistory();
+        if (friendId !== "my-cloud") {
+            void apiFetch<{ is_online: boolean; last_seen: string | null }>(`/chat/presence/${friendId}`)
+                .then((presence) => {
+                    setIsFriendOnline(Boolean(presence.is_online));
+                    setFriendLastSeen(presence.last_seen);
+                })
+                .catch(() => {
+                    setIsFriendOnline(false);
+                });
+        }
 
         const chatWsBase = process.env.NEXT_PUBLIC_WS_CHAT_URL || "ws://localhost:8003";
         const ws = new WebSocket(`${chatWsBase}/ws/${sub}`);
         socketRef.current = ws;
+
+        ws.onopen = () => {
+            if (friendId !== "my-cloud") {
+                ws.send(JSON.stringify({ action: "presence_subscribe", target_id: friendId }));
+            }
+        };
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
@@ -56,6 +76,17 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
             // Handle Security Errors (gRPC block)
             if (data.error === "SECURITY_BLOCK") {
                 alert(data.message);
+                return;
+            }
+
+            if (data.type === "PRESENCE" && data.user_id === friendId) {
+                setIsFriendOnline(Boolean(data.is_online));
+                setFriendLastSeen(data.last_seen || null);
+                return;
+            }
+
+            if (data.type === "TYPING" && data.sender_id === friendId) {
+                setFriendTyping(Boolean(data.is_typing));
                 return;
             }
 
@@ -73,16 +104,36 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
             } else {
                 if (data.sender_id === friendId || data.receiver_id === friendId) {
                     setMessages((prev) => [...prev, normalizedMsg]);
+                    if (data.sender_id === friendId) {
+                        setFriendTyping(false);
+                    }
                 }
             }
         };
 
-        return () => ws.close();
+        const heartbeat = window.setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: "ping" }));
+            }
+        }, 25000);
+
+        return () => {
+            window.clearInterval(heartbeat);
+            ws.close();
+        };
     }, [friendId]);
 
     useEffect(() => {
         scrollRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
+
+    useEffect(() => {
+        return () => {
+            if (typingTimeoutRef.current) {
+                window.clearTimeout(typingTimeoutRef.current);
+            }
+        };
+    }, []);
 
     const sendMessage = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
@@ -109,6 +160,31 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
         setMessages((prev) => [...prev, localMsg]);
         setInput("");
         setReplyingTo(null);
+        setFriendTyping(false);
+    };
+
+    const sendTyping = (isTyping: boolean) => {
+        if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return;
+        if (!userId || friendId === "my-cloud") return;
+        socketRef.current.send(
+            JSON.stringify({
+                action: "typing",
+                receiver_id: friendId,
+                is_typing: isTyping,
+            }),
+        );
+    };
+
+    const handleInputChange = (value: string) => {
+        setInput(value);
+        sendTyping(Boolean(value));
+
+        if (typingTimeoutRef.current) {
+            window.clearTimeout(typingTimeoutRef.current);
+        }
+        typingTimeoutRef.current = window.setTimeout(() => {
+            sendTyping(false);
+        }, 1200);
     };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -160,6 +236,17 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
         });
     };
 
+    const statusText =
+        friendId === "my-cloud"
+            ? "Stable Storage"
+            : friendTyping
+              ? "Typing..."
+              : isFriendOnline
+                ? "Active now"
+                : friendLastSeen
+                  ? `Last seen ${new Date(friendLastSeen).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                  : "Offline";
+
     return (
         <div className="flex-1 flex flex-col bg-slate-900 h-full relative font-sans">
             <div className="h-16 border-b border-slate-700/30 flex items-center justify-between px-6 bg-slate-900/90 backdrop-blur-xl sticky top-0 z-20">
@@ -176,8 +263,8 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
                     <div>
                         <p className="font-black text-slate-100 italic tracking-tight">{friendId === "my-cloud" ? "Cloud của tôi" : `@${friendName}`}</p>
                         <div className="flex items-center gap-1.5">
-                            <div className="w-2 h-2 bg-emerald-500 rounded-full shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
-                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{friendId === "my-cloud" ? "Stable Storage" : "Active now"}</p>
+                            <div className={`w-2 h-2 rounded-full ${friendId === "my-cloud" || isFriendOnline ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-slate-600"}`}></div>
+                            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{statusText}</p>
                         </div>
                     </div>
                 </div>
@@ -254,7 +341,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
                     <input type="file" id="chat-file" className="hidden" onChange={handleFileUpload} />
                     <button type="button" className="p-2 text-slate-500 hover:text-sky-400 transition-all"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" /></svg></button>
                     <label htmlFor="chat-file" className="cursor-pointer p-2 text-slate-500 hover:text-emerald-400 transition-all"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg></label>
-                    <form onSubmit={sendMessage} className="flex-1"><input className="w-full bg-transparent border-none outline-none text-sm text-slate-100 placeholder:text-slate-600 px-2" placeholder="Aa" value={input} onChange={(e) => setInput(e.target.value)} /></form>
+                    <form onSubmit={sendMessage} className="flex-1"><input className="w-full bg-transparent border-none outline-none text-sm text-slate-100 placeholder:text-slate-600 px-2" placeholder="Aa" value={input} onChange={(e) => handleInputChange(e.target.value)} /></form>
                     <button onClick={() => sendMessage()} disabled={!input} className={`p-3 rounded-xl transition-all ${input ? 'bg-sky-600 text-white active:scale-95 shadow-lg shadow-sky-600/20' : 'text-slate-700'}`}><svg className="w-5 h-5 transform rotate-90" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z" /></svg></button>
                 </div>
             </div>

@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 type SocialProfile = {
     id: string;
     username: string;
+    phone_number?: string;
     display_name?: string;
     avatar_url?: string;
 };
@@ -176,7 +177,9 @@ export default function ConversationList({
                                     />
                                     <div className="min-w-0 flex-1">
                                         <p className="text-xs text-slate-200 font-semibold truncate">@{u.username}</p>
-                                        <p className="text-[10px] text-slate-500 truncate">{u.display_name || "Suggested contact"}</p>
+                                        <p className="text-[10px] text-slate-500 truncate">
+                                            {u.phone_number || u.display_name || "Suggested contact"}
+                                        </p>
                                     </div>
                                     <button
                                         onClick={() => sendRequest(u.id)}
@@ -231,7 +234,7 @@ export default function ConversationList({
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <p className="font-bold text-slate-100 truncate group-hover:text-sky-400">@{u.username}</p>
-                                    <p className="text-xs text-slate-500 truncate">{u.display_name || "Tap to open chat"}</p>
+                                    <p className="text-xs text-slate-500 truncate">{u.phone_number || u.display_name || "Tap to open chat"}</p>
                                 </div>
                                 <button
                                     onClick={(e) => {
@@ -276,7 +279,7 @@ export default function ConversationList({
                                     View Profile
                                 </button>
                             </div>
-                            <p className="text-xs text-slate-400 truncate">Tap to open chat</p>
+                            <p className="text-xs text-slate-400 truncate">{u.phone_number || "Tap to open chat"}</p>
                         </div>
                     </div>
                 ))}

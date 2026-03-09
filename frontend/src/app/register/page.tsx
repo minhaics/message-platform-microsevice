@@ -11,7 +11,9 @@ const registerSchema = z.object({
         .string()
         .min(3, "Username must be at least 3 characters.")
         .max(50, "Username is too long."),
-    email: z.string().email("Please provide a valid email."),
+    phone_number: z
+        .string()
+        .regex(/^\+?[1-9]\d{8,14}$/, "Please provide a valid phone number."),
     password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
@@ -19,7 +21,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function Register() {
     const router = useRouter();
-    const [formData, setFormData] = useState<RegisterForm>({ username: "", email: "", password: "" });
+    const [formData, setFormData] = useState<RegisterForm>({ username: "", phone_number: "", password: "" });
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
@@ -73,13 +75,13 @@ export default function Register() {
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium mb-1">Email</label>
+                        <label className="block text-sm font-medium mb-1">Phone Number</label>
                         <input
-                            type="email"
+                            type="tel"
                             required
                             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 outline-none focus:border-emerald-500 transition-all"
-                            placeholder="alex@bigtech.com"
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                            placeholder="+84901234567"
+                            onChange={(e) => setFormData({ ...formData, phone_number: e.target.value })}
                         />
                     </div>
                     <div>

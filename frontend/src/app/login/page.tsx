@@ -8,7 +8,7 @@ import { useAuthStore } from "@/store/useStore";
 import { z } from "zod";
 
 const loginSchema = z.object({
-    username: z.string().min(3, "Username or email is required."),
+    identifier: z.string().min(3, "Username or phone number is required."),
     password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
@@ -25,7 +25,7 @@ export default function Login() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const setAuthFromToken = useAuthStore((state) => state.setAuthFromToken);
-    const [formData, setFormData] = useState<LoginForm>({ username: "", password: "" });
+    const [formData, setFormData] = useState<LoginForm>({ identifier: "", password: "" });
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const message = searchParams.get("message");
@@ -49,7 +49,7 @@ export default function Login() {
             });
 
             // 🎟️ Store auth in global state (+ legacy localStorage compatibility)
-            setAuthFromToken(data.access_token, parsed.data.username);
+            setAuthFromToken(data.access_token, parsed.data.identifier);
 
             router.push("/dashboard");
         } catch (err: unknown) {
@@ -78,13 +78,13 @@ export default function Login() {
 
                 <form onSubmit={handleSubmit} className="space-y-4 text-slate-200">
                     <div>
-                        <label className="block text-sm font-medium mb-1">Username or Email</label>
+                        <label className="block text-sm font-medium mb-1">Username or Phone Number</label>
                         <input
                             type="text"
                             required
                             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 outline-none focus:border-sky-500 transition-all"
-                            placeholder="seniordev_99 or alex@bigtech.com"
-                            onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                            placeholder="seniordev_99 or +84901234567"
+                            onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
                         />
                     </div>
                     <div>

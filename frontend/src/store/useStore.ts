@@ -5,7 +5,7 @@ interface User {
     id: string;
     sub?: string;
     username: string;
-    email?: string;
+    phone_number?: string;
 }
 
 interface AuthState {
@@ -76,6 +76,8 @@ export interface AppNotification {
     id: string | number;
     type: string;
     message: string;
+    created_at?: string;
+    sender_id?: string;
 }
 
 interface ChatState {

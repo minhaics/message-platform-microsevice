@@ -24,19 +24,19 @@ export default function Home() {
       // 🎲 Generate Random Guest ID
       const guestId = Math.random().toString(36).substring(7);
       const username = `guest_${guestId}`;
-      const email = `${username}@guest.com`;
+      const phone_number = `+1000${Date.now().toString().slice(-10)}`;
       const password = "guest_password_secure_123";
 
       // 1. Auto-Register
       await apiFetch("/auth/register", {
         method: "POST",
-        body: JSON.stringify({ username, email, password }),
+        body: JSON.stringify({ username, phone_number, password }),
       });
 
       // 2. Auto-Login
       const data = await apiFetch<LoginResponse>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ identifier: username, password }),
       });
 
       // 3. Store Session in global auth state
