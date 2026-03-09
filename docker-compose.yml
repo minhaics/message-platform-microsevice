@@ -209,6 +209,24 @@ services:
     networks:
       - messenger-network
 
+  # 🏙️ Frontend Layer (Next.js Application)
+  frontend:
+    build:
+      context: ./frontend
+    container_name: messenger-frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+    depends_on:
+      - gateway-service
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - messenger-network
+
 networks:
   messenger-network:
     driver: bridge
