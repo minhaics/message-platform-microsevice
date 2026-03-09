@@ -7,12 +7,15 @@ import ConversationList from "@/components/ConversationList";
 import ChatWindow from "@/components/ChatWindow";
 import ConversationInfo from "@/components/ConversationInfo";
 import NotificationCenter from "@/components/NotificationCenter";
+import SideNav from "@/components/SideNav";
+import ProfileModal from "@/components/ProfileModal";
 
 export default function Dashboard() {
     const router = useRouter();
     const [user, setUser] = useState<any>(null);
     const [selectedFriend, setSelectedFriend] = useState<any>(null);
     const [currentMessages, setCurrentMessages] = useState<any[]>([]);
+    const [profileToView, setProfileToView] = useState<string | null>(null);
 
     const handleMessagesUpdate = useCallback((msgs: any[]) => {
         setCurrentMessages(msgs);
@@ -35,11 +38,17 @@ export default function Dashboard() {
         <div className="h-screen w-screen bg-slate-950 text-slate-200 flex overflow-hidden font-sans">
             <NotificationCenter />
 
+            {/* Column 0: Navigation Rail */}
+            <SideNav user={user} onViewProfile={() => setProfileToView(user.id || user.sub)} />
+
             {/* Column 1: Global Search & Contacts (Sidebar) */}
-            <ConversationList onSelectFriend={(f) => {
-                setSelectedFriend(f);
-                setCurrentMessages([]); // Reset when switching
-            }} />
+            <ConversationList
+                onSelectFriend={(f) => {
+                    setSelectedFriend(f);
+                    setCurrentMessages([]);
+                }}
+                onViewProfile={(uid) => setProfileToView(uid)}
+            />
 
             {/* Column 2: Main Conversation Area */}
             <div className="flex-1 flex flex-col bg-slate-900 border-r border-slate-700/30">
@@ -71,6 +80,15 @@ export default function Dashboard() {
                 <div className="w-80 h-full bg-slate-950 flex flex-col items-center justify-center p-8 opacity-20 border-l border-slate-700/20">
                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-center">Chọn hội thoại để xem thông tin chi tiết</p>
                 </div>
+            )}
+
+            {/* Profile Modal Overlay */}
+            {profileToView && (
+                <ProfileModal
+                    userId={profileToView}
+                    currentUserId={user.id || user.sub}
+                    onClose={() => setProfileToView(null)}
+                />
             )}
         </div>
     );

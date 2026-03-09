@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { apiFetch } from "@/lib/api";
 
-export default function ConversationList({ onSelectFriend }: { onSelectFriend: (u: any) => void }) {
+export default function ConversationList({
+    onSelectFriend,
+    onViewProfile
+}: {
+    onSelectFriend: (u: any) => void,
+    onViewProfile: (userId: string) => void
+}) {
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -90,7 +96,7 @@ export default function ConversationList({ onSelectFriend }: { onSelectFriend: (
                 {results.map((u) => (
                     <div
                         key={u.id}
-                        onClick={() => onSelectFriend(u)}
+                        onClick={() => onViewProfile(u.id)}
                         className="flex items-center gap-3 p-3 mx-2 my-1 rounded-xl cursor-pointer hover:bg-slate-800/80 transition-all group"
                     >
                         <div className="relative">
@@ -100,9 +106,9 @@ export default function ConversationList({ onSelectFriend }: { onSelectFriend: (
                         <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-center">
                                 <p className="font-bold text-slate-100 truncate group-hover:text-sky-400">@{u.username}</p>
-                                <span className="text-[10px] text-slate-500">Just now</span>
+                                <span className="text-[10px] text-slate-500 italic">View Profile</span>
                             </div>
-                            <p className="text-xs text-slate-400 truncate">Click to start chatting...</p>
+                            <p className="text-xs text-slate-400 truncate">Nhấn để xem thông tin cá nhân...</p>
                         </div>
                     </div>
                 ))}

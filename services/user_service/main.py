@@ -43,6 +43,15 @@ async def search_users(q: str, db: AsyncSession = Depends(get_db)):
     res = await db.execute(select(models.Profile).filter(models.Profile.username.ilike(f"%{q}%")))
     return res.scalars().all()
 
+@app.get("/user/profile/{user_id}")
+async def get_profile(user_id: str, db: AsyncSession = Depends(get_db)):
+    """Get full profile by ID."""
+    res = await db.execute(select(models.Profile).filter(models.Profile.id == uuid.UUID(user_id)))
+    profile = res.scalar_one_or_none()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return profile
+
 # 🤝 Send Friend Request
 @app.post("/user/friend/request")
 async def send_friend_request(
