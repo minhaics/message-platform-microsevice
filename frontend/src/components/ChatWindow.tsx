@@ -142,7 +142,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
 
             const isCloud = friendId === "my-cloud";
             if (isCloud) {
-                if (data.sender_id === sub && data.receiver_id === sub) {
+                if (data.sender_id === sub && (data.receiver_id === sub || data.receiver_id === "my-cloud")) {
                     appendMessage(normalizedMsg);
                 }
             } else if (data.sender_id === friendId || data.receiver_id === friendId) {
@@ -182,7 +182,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
         if (!input || !socketRef.current || !userId) return;
 
         const isCloud = friendId === "my-cloud";
-        const receiverId = isCloud ? userId : friendId;
+        const receiverId = isCloud ? "my-cloud" : friendId;
 
         const payload = {
             receiver_id: receiverId,
@@ -195,7 +195,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
         appendMessage({
             id: `local-${Date.now()}`,
             sender_id: userId,
-            receiver_id: receiverId,
+            receiver_id: isCloud ? userId : receiverId,
             content: payload.content,
             is_me: true,
             reactions: [],
@@ -263,7 +263,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
             });
 
             const isCloud = friendId === "my-cloud";
-            const receiverId = isCloud ? userId : friendId;
+            const receiverId = isCloud ? "my-cloud" : friendId;
 
             const payload = {
                 receiver_id: receiverId,
@@ -276,7 +276,7 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
             appendMessage({
                 id: `local-${Date.now()}`,
                 sender_id: userId,
-                receiver_id: receiverId,
+                receiver_id: isCloud ? userId : receiverId,
                 content: payload.content,
                 is_me: true,
                 reactions: [],

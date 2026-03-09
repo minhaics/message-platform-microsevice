@@ -155,6 +155,11 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                     msg_type = data.get("type", "text")
                     view_once = bool(data.get("view_once", False))
 
+                    # Backward-compatible cloud normalization:
+                    # old clients may send receiver_id == current user for self-chat.
+                    if receiver_id == user_id:
+                        receiver_id = "my-cloud"
+
                     # 🛡️ gRPC Security Check
                     if receiver_id != "my-cloud":
                         is_authorized = await user_client.can_message(user_id, receiver_id)
