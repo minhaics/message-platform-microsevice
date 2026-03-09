@@ -55,6 +55,32 @@ export default function ConversationList({ onSelectFriend }: { onSelectFriend: (
 
             {/* List Area */}
             <div className="flex-1 overflow-y-auto custom-scrollbar">
+                {/* ☁️ Cloud của tôi (Zalo Style) */}
+                {!query && (
+                    <div
+                        onClick={() => onSelectFriend({ id: "my-cloud", username: "Cloud của tôi", avatar_url: "cloud" })}
+                        className="flex items-center gap-3 p-3 mx-2 my-1 rounded-xl cursor-pointer hover:bg-sky-500/10 border border-transparent hover:border-sky-500/20 transition-all group"
+                    >
+                        <div className="relative">
+                            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                                <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                                </svg>
+                            </div>
+                            <div className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-slate-900 rounded-full shadow-sm"></div>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <div className="flex justify-between items-center">
+                                <p className="font-black text-sky-400 truncate tracking-tight">Cloud của tôi</p>
+                                <span className="text-[10px] text-slate-500 font-bold">STABLE</span>
+                            </div>
+                            <p className="text-xs text-slate-400 truncate font-medium italic">Personal storage space</p>
+                        </div>
+                    </div>
+                )}
+
+                <div className="h-px bg-slate-700/30 mx-4 my-2"></div>
+
                 {loading && <div className="p-4 text-center text-xs text-slate-500 animate-pulse">Searching friends...</div>}
 
                 {!loading && results.length === 0 && query.length >= 2 && (

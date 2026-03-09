@@ -15,13 +15,21 @@ export default function ChatWindow({ friendId, friendName }: { friendId: string,
         const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
         const { sub: userId } = JSON.parse(window.atob(base64));
 
+        const isCloud = friendId === "my-cloud";
+
         const ws = new WebSocket(`ws://localhost:8003/ws/${userId}`);
         socketRef.current = ws;
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
-            if (data.sender_id === friendId || data.receiver_id === friendId) {
-                setMessages((prev) => [...prev, data]);
+            if (isCloud) {
+                if (data.sender_id === userId && data.receiver_id === userId) {
+                    setMessages((prev) => [...prev, data]);
+                }
+            } else {
+                if (data.sender_id === friendId || data.receiver_id === friendId) {
+                    setMessages((prev) => [...prev, data]);
+                }
             }
         };
 
@@ -36,7 +44,21 @@ export default function ChatWindow({ friendId, friendName }: { friendId: string,
         e.preventDefault();
         if (!input || !socketRef.current) return;
 
-        const payload = { receiver_id: friendId, content: input };
+        const isCloud = friendId === "my-cloud";
+
+        // Handle receiver ID for Cloud
+        let receiverId = friendId;
+        if (isCloud) {
+            const token = localStorage.getItem("access_token");
+            if (token) {
+                const base64Url = token.split('.')[1];
+                const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                const { sub: userId } = JSON.parse(window.atob(base64));
+                receiverId = userId;
+            }
+        }
+
+        const payload = { receiver_id: receiverId, content: input };
         socketRef.current.send(JSON.stringify(payload));
 
         setMessages((prev) => [...prev, { sender_id: "me", content: input }]);
@@ -48,12 +70,20 @@ export default function ChatWindow({ friendId, friendName }: { friendId: string,
             {/* Messenger Header */}
             <div className="h-16 border-b border-slate-700/50 flex items-center justify-between px-4 bg-slate-900/80 backdrop-blur-md sticky top-0 z-10">
                 <div className="flex items-center gap-3">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendName}`} className="w-10 h-10 rounded-full border border-slate-700" alt="avatar" />
+                    {friendId === "my-cloud" ? (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-lg">
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                            </svg>
+                        </div>
+                    ) : (
+                        <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendName}`} className="w-10 h-10 rounded-full border border-slate-700" alt="avatar" />
+                    )}
                     <div>
-                        <p className="font-bold text-slate-100 italic">@{friendName}</p>
+                        <p className="font-bold text-slate-100 italic">{friendId === "my-cloud" ? "Cloud của tôi" : `@${friendName}`}</p>
                         <div className="flex items-center gap-1.5">
                             <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-                            <p className="text-[10px] text-slate-400 font-medium">Active now</p>
+                            <p className="text-[10px] text-slate-400 font-medium">{friendId === "my-cloud" ? "Always active" : "Active now"}</p>
                         </div>
                     </div>
                 </div>
@@ -81,8 +111,8 @@ export default function ChatWindow({ friendId, friendName }: { friendId: string,
                             <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendName}`} className="w-7 h-7 rounded-full self-end mr-2 mb-1 opacity-50" alt="avatar" />
                         )}
                         <div className={`max-w-[70%] p-3 px-4 rounded-3xl text-sm shadow-sm ${m.sender_id === "me"
-                                ? "bg-sky-600 text-white rounded-br-none font-medium"
-                                : "bg-slate-800 text-slate-200 rounded-bl-none border border-slate-700/50"
+                            ? "bg-sky-600 text-white rounded-br-none font-medium"
+                            : "bg-slate-800 text-slate-200 rounded-bl-none border border-slate-700/50"
                             }`}>
                             {m.content}
                         </div>
