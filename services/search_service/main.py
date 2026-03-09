@@ -1,77 +1,31 @@
-from fastapi import FastAPI, Depends, HTTPException, Header
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.future import select
-from sqlalchemy import Column, String, DateTime, Text, Boolean
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import declarative_base
-import os
-import uuid
-from typing import List
+import asyncio
+from fastapi import FastAPI
+from sqlalchemy import text
+from src.core.config import settings
+from src.core.database import engine, Base
+from src.api.search import router as search_router
+from src.services.index_worker import index_worker
 
-app = FastAPI(title="Messenger Search Service", version="1.0.0")
-
-# 🐘 DB Config for Search Index (Simulated)
-DB_USER = os.getenv("DB_USER", "admin")
-DB_PASS = os.getenv("DB_PASSWORD", "admin_password")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "5433")
-DB_NAME = os.getenv("SEARCH_DB_NAME", "search_db")
-
-DATABASE_URL = f"postgresql+asyncpg://{DB_USER}:{DB_PASS}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-
-engine = create_async_engine(DATABASE_URL, echo=False)
-async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-Base = declarative_base()
-
-class MessageIndex(Base):
-    __tablename__ = "message_index"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    original_id = Column(UUID(as_uuid=True), index=True)
-    sender_id = Column(UUID(as_uuid=True), index=True)
-    content = Column(Text, index=True)
-    has_media = Column(Boolean, default=False)
-    created_at = Column(DateTime)
+app = FastAPI(title=settings.PROJECT_NAME, version=settings.PROJECT_VERSION)
 
 @app.on_event("startup")
 async def startup():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS receiver_id UUID"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS message_type VARCHAR(50) DEFAULT 'text'"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS has_link BOOLEAN DEFAULT FALSE"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS is_view_once BOOLEAN DEFAULT FALSE"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS file_extension VARCHAR(20)"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS storage_path VARCHAR(512)"))
+        await conn.execute(text("ALTER TABLE message_index ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_message_index_sender_receiver ON message_index (sender_id, receiver_id)"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_message_index_created_at ON message_index (created_at)"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_message_index_format ON message_index (file_extension)"))
+    asyncio.create_task(index_worker())
 
-async def get_db():
-    async with async_session() as session:
-        yield session
-        await session.commit()
-
-# 🔍 Global Search API
-@app.get("/search/messages")
-async def search_messages(
-    q: str, 
-    user_id: str = Header(None, alias="X-User-ID"),
-    db: AsyncSession = Depends(get_db)
-):
-    """Search for messages containing the keyword 'q'."""
-    # Senior Note: In real production, this would use FTS (Full Text Search) or ElasticSearch.
-    # For now, we simulate with ILIKE on the Index table.
-    # We should only search messages where current user is sender or receiver (Simplified index here).
-    from sqlalchemy import or_
-    res = await db.execute(
-        select(MessageIndex).filter(
-            MessageIndex.content.ilike(f"%{q}%")
-        )
-    )
-    return res.scalars().all()
-
-# 📸 Filter Media (Smart Cloud Mode)
-@app.get("/search/media")
-async def get_media_cloud(
-    media_type: str = "image", 
-    user_id: str = Header(None, alias="X-User-ID"),
-    db: AsyncSession = Depends(get_db)
-):
-    """Filter all media/files from chat history."""
-    # Simulated: Search index would have pointers to media files
-    return {"message": f"Filtering all {media_type} from your cloud...", "results": []}
+app.include_router(search_router)
 
 @app.get("/search/health")
 async def health():
-    return {"status": "Search Service is active"}
+    return {"status": "Search Service is active", "version": settings.PROJECT_VERSION}

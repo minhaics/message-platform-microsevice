@@ -52,6 +52,23 @@ async def emit_notification_event(payload: dict) -> None:
         print(f"Notification publish error: {exc}")
 
 
+async def emit_search_index_event(payload: dict) -> None:
+    try:
+        connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+        async with connection:
+            channel = await connection.channel()
+            exchange = await channel.declare_exchange("messenger_events", aio_pika.ExchangeType.TOPIC)
+            await exchange.publish(
+                aio_pika.Message(
+                    body=json.dumps(payload).encode(),
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                ),
+                routing_key="search.index.message",
+            )
+    except Exception as exc:
+        print(f"Search index publish error: {exc}")
+
+
 class ConnectionManager:
     def __init__(self):
         self.active_connections: Dict[str, WebSocket] = {}
@@ -136,6 +153,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                     content = data.get("content")
                     reply_to_id = data.get("reply_to_id")
                     msg_type = data.get("type", "text")
+                    view_once = bool(data.get("view_once", False))
 
                     # 🛡️ gRPC Security Check
                     if receiver_id != "my-cloud":
@@ -145,7 +163,14 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                             continue
 
                     # 💾 Save to DB
-                    msg = await messaging_service.save_message(user_id, receiver_id, content, msg_type, reply_to_id)
+                    msg = await messaging_service.save_message(
+                        user_id,
+                        receiver_id,
+                        content,
+                        msg_type,
+                        reply_to_id,
+                        view_once=view_once,
+                    )
                     
                     # 📢 Broadcast via Redis
                     event_payload = {
@@ -156,9 +181,22 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                         "content": content,
                         "msg_type": msg_type,
                         "reply_to_id": reply_to_id,
+                        "is_view_once": view_once,
                         "timestamp": str(msg.created_at)
                     }
                     redis_client.publish("chat_events", json.dumps(event_payload))
+
+                    await emit_search_index_event(
+                        {
+                            "id": str(msg.id),
+                            "sender_id": user_id,
+                            "receiver_id": str(msg.receiver_id),
+                            "content": content,
+                            "message_type": msg_type,
+                            "is_view_once": view_once,
+                            "created_at": _utc_now_iso(),
+                        }
+                    )
 
                     is_receiver_online = redis_client.get(_presence_key(receiver_id)) == "online"
                     if not is_receiver_online and receiver_id != "my-cloud":

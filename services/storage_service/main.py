@@ -1,81 +1,29 @@
-from fastapi import FastAPI, Depends, HTTPException, Header
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
-import uuid
-import os
+import asyncio
+from fastapi import FastAPI
+from sqlalchemy import text
+from src.core.config import settings
+from src.core.database import engine, Base
+from src.api.storage import router as storage_router
+from src.services import minio_client
+from src.services.saga_worker import storage_cleanup_worker
 
-from database import engine, Base, get_db, FileMetadata
-import minio_client
-
-app = FastAPI(title="Messenger Storage Service", version="1.0.0")
+app = FastAPI(title=settings.PROJECT_NAME, version=settings.PROJECT_VERSION)
 
 @app.on_event("startup")
 async def startup():
-    # 🐘 Create Tables
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    # 📦 Init MinIO Buckets
+        await conn.execute(text("ALTER TABLE files ADD COLUMN IF NOT EXISTS category VARCHAR(20) DEFAULT 'files'"))
+        await conn.execute(text("ALTER TABLE files ADD COLUMN IF NOT EXISTS file_extension VARCHAR(20)"))
+        await conn.execute(text("ALTER TABLE files ADD COLUMN IF NOT EXISTS is_view_once BOOLEAN DEFAULT FALSE"))
+        await conn.execute(text("ALTER TABLE files ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_files_owner_category ON files (owner_id, category)"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS idx_files_extension ON files (file_extension)"))
     minio_client.init_storage()
+    asyncio.create_task(storage_cleanup_worker())
 
-# 🔼 1. Request Upload URL (Direct to MinIO)
-@app.get("/storage/upload-url")
-async def get_upload_params(
-    filename: str, 
-    content_type: str,
-    user_id: str = Header(None, alias="X-User-ID")
-):
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Missing identity.")
+app.include_router(storage_router)
 
-    # Create a unique path in S3: user_id/uuid_filename
-    file_id = str(uuid.uuid4())
-    storage_path = f"{user_id}/{file_id}_{filename}"
-    
-    upload_url = minio_client.get_presigned_upload_url(storage_path)
-    
-    return {
-        "upload_url": upload_url,
-        "file_id": file_id,
-        "storage_path": storage_path
-    }
-
-# ✅ 2. Confirm Upload & Save Metadata
-@app.post("/storage/confirm")
-async def confirm_upload(
-    file_info: dict,
-    user_id: str = Header(None, alias="X-User-ID"),
-    db: AsyncSession = Depends(get_db)
-):
-    new_file = FileMetadata(
-        owner_id=uuid.UUID(user_id),
-        original_name=file_info.get("filename"),
-        storage_path=file_info.get("storage_path"),
-        content_type=file_info.get("content_type"),
-        file_size=file_info.get("size")
-    )
-    db.add(new_file)
-    await db.commit()
-    return {"message": "File metadata saved successfully."}
-
-# 🔍 3. Get View URL
-@app.get("/storage/file/{file_id}")
-async def get_file_url(file_id: str, db: AsyncSession = Depends(get_db)):
-    res = await db.execute(select(FileMetadata).filter(FileMetadata.id == uuid.UUID(file_id)))
-    file = res.scalar_one_or_none()
-    if not file:
-        raise HTTPException(status_code=404, detail="File not found.")
-    
-    download_url = minio_client.get_presigned_download_url(file.storage_path)
-    return {
-        "url": download_url,
-        "metadata": {
-            "name": file.original_name,
-            "type": file.content_type,
-            "size": file.file_size
-        }
-    }
-
-# 🏥 Health Check
 @app.get("/storage/health")
 async def health():
-    return {"status": "Storage Service is alive"}
+    return {"status": "Storage Service is alive", "version": settings.PROJECT_VERSION}

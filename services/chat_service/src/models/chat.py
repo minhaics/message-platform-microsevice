@@ -38,6 +38,8 @@ class Message(Base):
     reply_to_id = Column(UUID(as_uuid=True), ForeignKey("messages.id"), nullable=True)
     status = Column(String(20), default=MessageStatus.SENT)
     is_recalled = Column(Boolean, default=False)
+    is_view_once = Column(Boolean, default=False, nullable=False)
+    viewed_at = Column(DateTime, nullable=True)
     
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
