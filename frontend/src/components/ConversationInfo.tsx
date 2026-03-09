@@ -1,145 +1,308 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { apiFetch } from "@/lib/api";
+import { useMemo, useState } from "react";
 
 interface ConversationInfoProps {
-    friend: any;
-    messages: any[];
+    friend: { id: string; username: string };
+    messages: Array<{
+        content?: string;
+        created_at?: string;
+    }>;
 }
 
-export default function ConversationInfo({ friend, messages }: ConversationInfoProps) {
-    const [activeTab, setActiveTab] = useState<"media" | "files">("media");
-    const [searchTerm, setSearchTerm] = useState("");
+type MediaItem = {
+    name: string;
+    path: string;
+    ext: string;
+    type: "image" | "video";
+};
 
-    const mediaFiles = messages.filter(m => m.content.startsWith("FILE:") && (m.content.toLowerCase().endsWith(".png") || m.content.toLowerCase().endsWith(".jpg") || m.content.toLowerCase().endsWith(".jpeg") || m.content.toLowerCase().endsWith(".gif")));
-    const docFiles = messages.filter(m => m.content.startsWith("FILE:") && !mediaFiles.includes(m));
+type FileItem = {
+    name: string;
+    path: string;
+    ext: string;
+};
+
+type LinkItem = {
+    url: string;
+    domain: string;
+};
+
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"]);
+const VIDEO_EXTS = new Set(["mp4", "mov", "avi", "mkv", "webm"]);
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+
+const extractLinks = (text: string): string[] => {
+    const matches = text.match(/https?:\/\/[^\s]+/gi);
+    return matches || [];
+};
+
+const parseFilePayload = (content: string): { name: string; path: string } | null => {
+    if (!content.startsWith("FILE:")) return null;
+    const [, raw] = content.split("FILE:");
+    const [name, path] = raw.split("|");
+    if (!name || !path) return null;
+    return { name, path };
+};
+
+const getExt = (name: string): string => {
+    const parts = name.toLowerCase().split(".");
+    return parts.length > 1 ? parts[parts.length - 1] : "unknown";
+};
+
+const EmptyBlock = ({ message }: { message: string }) => (
+    <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-center text-xs text-slate-500 italic">
+        {message}
+    </div>
+);
+
+export default function ConversationInfo({ friend, messages }: ConversationInfoProps) {
+    const [searchTerm, setSearchTerm] = useState("");
+    const [mediaFormat, setMediaFormat] = useState("all");
+    const [fileFormat, setFileFormat] = useState("all");
+    const [linkDomain, setLinkDomain] = useState("all");
+    const [openSection, setOpenSection] = useState({
+        media: true,
+        files: true,
+        links: true,
+    });
+
+    const parsed = useMemo(() => {
+        const media: MediaItem[] = [];
+        const files: FileItem[] = [];
+        const links: LinkItem[] = [];
+
+        for (const msg of messages) {
+            const content = msg.content || "";
+            const file = parseFilePayload(content);
+            if (file) {
+                const ext = getExt(file.name);
+                if (IMAGE_EXTS.has(ext)) {
+                    media.push({ ...file, ext, type: "image" });
+                } else if (VIDEO_EXTS.has(ext)) {
+                    media.push({ ...file, ext, type: "video" });
+                } else {
+                    files.push({ ...file, ext });
+                }
+                continue;
+            }
+
+            const urls = extractLinks(content);
+            for (const url of urls) {
+                try {
+                    const parsedUrl = new URL(url);
+                    links.push({ url, domain: parsedUrl.hostname.replace("www.", "") });
+                } catch {
+                    links.push({ url, domain: "unknown" });
+                }
+            }
+        }
+
+        return { media, files, links };
+    }, [messages]);
+
+    const keyword = searchTerm.trim().toLowerCase();
+
+    const mediaFormats = useMemo(
+        () => ["all", ...Array.from(new Set(parsed.media.map((item) => item.ext))).sort()],
+        [parsed.media],
+    );
+    const fileFormats = useMemo(
+        () => ["all", ...Array.from(new Set(parsed.files.map((item) => item.ext))).sort()],
+        [parsed.files],
+    );
+    const linkDomains = useMemo(
+        () => ["all", ...Array.from(new Set(parsed.links.map((item) => item.domain))).sort()],
+        [parsed.links],
+    );
+
+    const filteredMedia = parsed.media.filter((item) => {
+        const matchFormat = mediaFormat === "all" || item.ext === mediaFormat;
+        const matchSearch = !keyword || item.name.toLowerCase().includes(keyword);
+        return matchFormat && matchSearch;
+    });
+
+    const filteredFiles = parsed.files.filter((item) => {
+        const matchFormat = fileFormat === "all" || item.ext === fileFormat;
+        const matchSearch = !keyword || item.name.toLowerCase().includes(keyword);
+        return matchFormat && matchSearch;
+    });
+
+    const filteredLinks = parsed.links.filter((item) => {
+        const matchDomain = linkDomain === "all" || item.domain === linkDomain;
+        const matchSearch = !keyword || item.url.toLowerCase().includes(keyword);
+        return matchDomain && matchSearch;
+    });
+
+    const toggleSection = (key: "media" | "files" | "links") => {
+        setOpenSection((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
 
     return (
-        <div className="w-80 h-full bg-slate-950 border-l border-slate-700/50 flex flex-col overflow-hidden animate-in slide-in-from-right duration-300">
-            {/* Friend Header */}
-            <div className="p-8 text-center space-y-4 border-b border-slate-700/30">
-                <div className="relative inline-block">
-                    {friend.id === "my-cloud" ? (
-                        <div className="w-24 h-24 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-2xl">
-                            <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
-                            </svg>
+        <div className="w-80 h-full bg-slate-950 border-l border-slate-700/50 flex flex-col overflow-hidden">
+            <div className="p-6 text-center border-b border-slate-700/30">
+                <img
+                    src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friend.username}`}
+                    className="w-20 h-20 rounded-full border-2 border-slate-700 shadow-2xl mx-auto"
+                    alt="avatar"
+                />
+                <h3 className="font-black text-white text-lg tracking-tight mt-3 truncate">
+                    {friend.id === "my-cloud" ? "Cloud của tôi" : `@${friend.username}`}
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium">Thông tin hội thoại</p>
+            </div>
+
+            <div className="p-4 border-b border-slate-700/30">
+                <input
+                    type="text"
+                    placeholder="Tìm theo tên file/link..."
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl py-2 px-3 text-xs text-slate-300 outline-none focus:ring-1 ring-sky-500/50 transition-all font-medium"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4">
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/40">
+                    <button
+                        onClick={() => toggleSection("media")}
+                        className="w-full flex items-center justify-between px-4 py-3 text-left"
+                    >
+                        <span className="text-sm font-black text-slate-200">Ảnh/Video</span>
+                        <span className="text-[10px] text-slate-500">{filteredMedia.length}</span>
+                    </button>
+                    {openSection.media && (
+                        <div className="px-4 pb-4 space-y-3">
+                            <div className="flex flex-wrap gap-1">
+                                {mediaFormats.map((fmt) => (
+                                    <button
+                                        key={fmt}
+                                        onClick={() => setMediaFormat(fmt)}
+                                        className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                                            mediaFormat === fmt
+                                                ? "bg-sky-600/25 text-sky-300 border border-sky-500/40"
+                                                : "bg-slate-900 text-slate-500 border border-slate-800"
+                                        }`}
+                                    >
+                                        {fmt}
+                                    </button>
+                                ))}
+                            </div>
+                            {filteredMedia.length === 0 && <EmptyBlock message="Chưa có ảnh/video đúng bộ lọc." />}
+                            {filteredMedia.length > 0 && (
+                                <div className="grid grid-cols-3 gap-2">
+                                    {filteredMedia.map((item, idx) => (
+                                        <a
+                                            key={`${item.path}-${idx}`}
+                                            href={`${API_BASE_URL}/storage/download?path=${encodeURIComponent(item.path)}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="aspect-square rounded-lg border border-slate-800 bg-slate-900 flex items-center justify-center text-[10px] text-slate-400 hover:text-sky-300 hover:border-sky-500/40 transition-all text-center px-1"
+                                        >
+                                            {item.type === "image" ? "IMG" : "VID"}<br />.{item.ext}
+                                        </a>
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                    ) : (
-                        <img
-                            src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friend.username}`}
-                            className="w-24 h-24 rounded-full border-2 border-slate-700 shadow-2xl mx-auto"
-                            alt="avatar"
-                        />
                     )}
-                    <div className="absolute bottom-1 right-1 w-5 h-5 bg-emerald-500 border-4 border-slate-950 rounded-full"></div>
-                </div>
-                <div>
-                    <h3 className="font-black text-white text-lg tracking-tight truncate max-w-full">
-                        {friend.id === "my-cloud" ? "Cloud của tôi" : `@${friend.username}`}
-                    </h3>
-                    <p className="text-xs text-slate-500 font-medium">Messenger Intelligence User</p>
-                </div>
-            </div>
+                </section>
 
-            {/* Internal Search */}
-            <div className="p-4">
-                <div className="relative">
-                    <input
-                        type="text"
-                        placeholder="Tìm kiếm tin nhắn..."
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl py-2 px-10 text-xs text-slate-300 outline-none focus:ring-1 ring-sky-500/50 transition-all font-medium"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                    <svg className="w-4 h-4 text-slate-500 absolute left-3.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                </div>
-            </div>
-
-            {/* Tabs */}
-            <div className="flex px-4 border-b border-slate-700/30">
-                <button
-                    onClick={() => setActiveTab("media")}
-                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'media' ? 'text-sky-400 border-b-2 border-sky-400' : 'text-slate-500 hover:text-slate-300'}`}
-                >
-                    Ảnh / Video
-                </button>
-                <button
-                    onClick={() => setActiveTab("files")}
-                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'files' ? 'text-sky-400 border-b-2 border-sky-400' : 'text-slate-500 hover:text-slate-300'}`}
-                >
-                    File / Tài liệu
-                </button>
-            </div>
-
-            {/* Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
-                {activeTab === "media" ? (
-                    mediaFiles.length > 0 ? (
-                        <div className="grid grid-cols-3 gap-2">
-                            {mediaFiles.map((m, i) => (
-                                <div key={i} className="aspect-square bg-slate-900 rounded-lg overflow-hidden border border-slate-800 cursor-pointer hover:opacity-80 transition-all">
-                                    <div className="w-full h-full flex items-center justify-center text-slate-600">
-                                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                        </svg>
-                                    </div>
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/40">
+                    <button
+                        onClick={() => toggleSection("files")}
+                        className="w-full flex items-center justify-between px-4 py-3 text-left"
+                    >
+                        <span className="text-sm font-black text-slate-200">File</span>
+                        <span className="text-[10px] text-slate-500">{filteredFiles.length}</span>
+                    </button>
+                    {openSection.files && (
+                        <div className="px-4 pb-4 space-y-3">
+                            <div className="flex flex-wrap gap-1">
+                                {fileFormats.map((fmt) => (
+                                    <button
+                                        key={fmt}
+                                        onClick={() => setFileFormat(fmt)}
+                                        className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                                            fileFormat === fmt
+                                                ? "bg-emerald-600/25 text-emerald-300 border border-emerald-500/40"
+                                                : "bg-slate-900 text-slate-500 border border-slate-800"
+                                        }`}
+                                    >
+                                        {fmt}
+                                    </button>
+                                ))}
+                            </div>
+                            {filteredFiles.length === 0 && <EmptyBlock message="Chưa có file đúng bộ lọc." />}
+                            {filteredFiles.length > 0 && (
+                                <div className="space-y-2">
+                                    {filteredFiles.map((item, idx) => (
+                                        <a
+                                            key={`${item.path}-${idx}`}
+                                            href={`${API_BASE_URL}/storage/download?path=${encodeURIComponent(item.path)}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="flex items-center justify-between p-2 rounded-lg border border-slate-800 hover:border-emerald-500/40 hover:bg-emerald-500/5 transition-all"
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="text-xs text-slate-200 truncate font-semibold">{item.name}</p>
+                                                <p className="text-[10px] text-slate-500 uppercase">.{item.ext}</p>
+                                            </div>
+                                            <span className="text-[10px] text-emerald-300 font-bold uppercase">Open</span>
+                                        </a>
+                                    ))}
                                 </div>
-                            ))}
+                            )}
                         </div>
-                    ) : (
-                        <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2 opacity-30">
-                            <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                            </svg>
-                            <p className="text-[10px] font-bold uppercase tracking-tighter">Chưa có ảnh/video</p>
-                        </div>
-                    )
-                ) : (
-                    docFiles.length > 0 ? (
-                        <div className="space-y-2">
-                            {docFiles.map((m, i) => (
-                                <div key={i} className="flex items-center gap-3 p-3 bg-slate-900/50 rounded-xl border border-slate-800 hover:border-slate-700 transition-all cursor-pointer group">
-                                    <div className="bg-sky-500/10 p-2 rounded-lg text-sky-400 group-hover:bg-sky-500/20">
-                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                        </svg>
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-xs font-bold text-slate-200 truncate">{m.content.split("|")[0].replace("FILE:", "")}</p>
-                                        <p className="text-[9px] text-slate-500 font-mono">28.02.2026 • 24.5 KB</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2 opacity-30">
-                            <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                            </svg>
-                            <p className="text-[10px] font-bold uppercase tracking-tighter">Chưa có tệp tin</p>
-                        </div>
-                    )
-                )}
-            </div>
+                    )}
+                </section>
 
-            {/* Quick Actions */}
-            <div className="p-4 border-t border-slate-700/30 space-y-2">
-                <button className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-slate-900 transition-all text-slate-300 hover:text-white group">
-                    <span className="text-xs font-bold">Chế độ im lặng</span>
-                    <div className="w-8 h-4 bg-slate-800 rounded-full relative">
-                        <div className="absolute left-1 top-1 w-2 h-2 bg-slate-500 rounded-full"></div>
-                    </div>
-                </button>
-                <button className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-red-500/10 transition-all text-slate-400 hover:text-red-400 group">
-                    <span className="text-xs font-bold">Chặn người dùng</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                    </svg>
-                </button>
+                <section className="rounded-2xl border border-slate-800 bg-slate-900/40">
+                    <button
+                        onClick={() => toggleSection("links")}
+                        className="w-full flex items-center justify-between px-4 py-3 text-left"
+                    >
+                        <span className="text-sm font-black text-slate-200">Link</span>
+                        <span className="text-[10px] text-slate-500">{filteredLinks.length}</span>
+                    </button>
+                    {openSection.links && (
+                        <div className="px-4 pb-4 space-y-3">
+                            <div className="flex flex-wrap gap-1">
+                                {linkDomains.map((domain) => (
+                                    <button
+                                        key={domain}
+                                        onClick={() => setLinkDomain(domain)}
+                                        className={`px-2 py-1 rounded-full text-[10px] font-bold tracking-wide ${
+                                            linkDomain === domain
+                                                ? "bg-amber-600/25 text-amber-300 border border-amber-500/40"
+                                                : "bg-slate-900 text-slate-500 border border-slate-800"
+                                        }`}
+                                    >
+                                        {domain}
+                                    </button>
+                                ))}
+                            </div>
+                            {filteredLinks.length === 0 && <EmptyBlock message="Chưa có link đúng bộ lọc." />}
+                            {filteredLinks.length > 0 && (
+                                <div className="space-y-2">
+                                    {filteredLinks.map((item, idx) => (
+                                        <a
+                                            key={`${item.url}-${idx}`}
+                                            href={item.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="block p-2 rounded-lg border border-slate-800 hover:border-amber-500/40 hover:bg-amber-500/5 transition-all"
+                                        >
+                                            <p className="text-[10px] text-amber-300 font-bold uppercase">{item.domain}</p>
+                                            <p className="text-xs text-slate-300 truncate">{item.url}</p>
+                                        </a>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </section>
             </div>
         </div>
     );

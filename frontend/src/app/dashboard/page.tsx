@@ -21,16 +21,21 @@ type FriendSummary = {
     username: string;
 };
 
+type ChatMessageSummary = {
+    content?: string;
+    created_at?: string;
+};
+
 export default function Dashboard() {
     const router = useRouter();
     const user = useAuthStore((state) => state.user) as DashboardUser | null;
     const token = useAuthStore((state) => state.token);
     const [selectedFriend, setSelectedFriend] = useState<FriendSummary | null>(null);
-    const [currentMessages, setCurrentMessages] = useState<unknown[]>([]);
+    const [currentMessages, setCurrentMessages] = useState<ChatMessageSummary[]>([]);
     const [profileToView, setProfileToView] = useState<string | null>(null);
     const viewerId = user?.id || user?.sub || "";
 
-    const handleMessagesUpdate = useCallback((msgs: unknown[]) => {
+    const handleMessagesUpdate = useCallback((msgs: ChatMessageSummary[]) => {
         setCurrentMessages(msgs);
     }, []);
 
