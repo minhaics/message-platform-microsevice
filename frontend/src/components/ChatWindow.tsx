@@ -138,14 +138,16 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
     const toggleReaction = (msgIndex: number, emoji: string) => {
         setMessages(prev => {
             const next = [...prev];
-            const msg = next[msgIndex];
-            if (!msg.reactions) msg.reactions = [];
+            const targetMsg = { ...next[msgIndex] }; // Clone message object
+            const currentReactions = targetMsg.reactions ? [...targetMsg.reactions] : [];
 
-            if (msg.reactions.includes(emoji)) {
-                msg.reactions = msg.reactions.filter((e: string) => e !== emoji);
+            if (currentReactions.includes(emoji)) {
+                targetMsg.reactions = currentReactions.filter((e: string) => e !== emoji);
             } else {
-                msg.reactions = [...msg.reactions, emoji];
+                targetMsg.reactions = [...currentReactions, emoji];
             }
+
+            next[msgIndex] = targetMsg;
             return next;
         });
     };
@@ -220,9 +222,9 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
 
                                 {/* Reactions pinned to bubble */}
                                 {m.reactions?.length > 0 && (
-                                    <div className={`absolute -bottom-3 flex gap-0.5 bg-slate-900 border border-slate-700 rounded-full px-1.5 py-0.5 shadow-lg ${m.is_me ? 'right-2' : 'left-2'}`}>
+                                    <div className={`absolute -bottom-4 flex gap-1 bg-slate-900 border border-slate-700 rounded-full px-2 py-0.5 shadow-2xl z-30 transition-all scale-110 ${m.is_me ? 'right-2' : 'left-2'}`}>
                                         {m.reactions.map((emoji: string, idx: number) => (
-                                            <span key={idx} className="text-[10px] animate-in zoom-in duration-300">{emoji}</span>
+                                            <span key={idx} className="text-[11px] animate-in zoom-in duration-300 drop-shadow-md">{emoji}</span>
                                         ))}
                                     </div>
                                 )}

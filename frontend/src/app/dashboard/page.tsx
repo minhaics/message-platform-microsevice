@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import ConversationList from "@/components/ConversationList";
@@ -13,6 +13,10 @@ export default function Dashboard() {
     const [user, setUser] = useState<any>(null);
     const [selectedFriend, setSelectedFriend] = useState<any>(null);
     const [currentMessages, setCurrentMessages] = useState<any[]>([]);
+
+    const handleMessagesUpdate = useCallback((msgs: any[]) => {
+        setCurrentMessages(msgs);
+    }, []);
 
     useEffect(() => {
         const storedUser = localStorage.getItem("user");
@@ -43,7 +47,7 @@ export default function Dashboard() {
                     <ChatWindow
                         friendId={selectedFriend.id}
                         friendName={selectedFriend.username}
-                        onMessagesUpdate={(msgs) => setCurrentMessages(msgs)}
+                        onMessagesUpdate={handleMessagesUpdate}
                     />
                 ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-10 space-y-6">
