@@ -13,7 +13,6 @@ class User(Base):
     password_hash = Column(String, nullable=False)
     
     is_active = Column(Boolean, default=True)
-    is_superuser = Column(Boolean, default=False)
     
     # 🔐 Security Versioning: Invalidate all JWTs by incrementing this
     token_version = Column(Integer, default=1)

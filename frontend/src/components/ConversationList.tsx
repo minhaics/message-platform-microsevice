@@ -1,18 +1,56 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+
+type SocialProfile = {
+    id: string;
+    username: string;
+    display_name?: string;
+    avatar_url?: string;
+};
+
+type PendingRequest = {
+    requestor_id: string;
+    receiver_id: string;
+    status: string;
+    username?: string;
+    display_name?: string;
+    avatar_url?: string;
+};
 
 export default function ConversationList({
     onSelectFriend,
     onViewProfile
 }: {
-    onSelectFriend: (u: any) => void,
+    onSelectFriend: (u: SocialProfile) => void,
     onViewProfile: (userId: string) => void
 }) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<any[]>([]);
+    const [results, setResults] = useState<SocialProfile[]>([]);
+    const [pendingRequests, setPendingRequests] = useState<PendingRequest[]>([]);
+    const [friends, setFriends] = useState<SocialProfile[]>([]);
+    const [suggestions, setSuggestions] = useState<SocialProfile[]>([]);
     const [loading, setLoading] = useState(false);
+
+    const loadSocialData = async () => {
+        try {
+            const [requestData, friendData, suggestionData] = await Promise.all([
+                apiFetch<PendingRequest[]>("/user/friend/requests"),
+                apiFetch<SocialProfile[]>("/user/friend/list"),
+                apiFetch<SocialProfile[]>("/user/suggestions?limit=8"),
+            ]);
+            setPendingRequests(requestData);
+            setFriends(friendData);
+            setSuggestions(suggestionData);
+        } catch {
+            // Keep silent to avoid blocking chat list rendering.
+        }
+    };
+
+    useEffect(() => {
+        void loadSocialData();
+    }, []);
 
     const searchUsers = async (val: string) => {
         setQuery(val);
@@ -22,12 +60,41 @@ export default function ConversationList({
         }
         setLoading(true);
         try {
-            const data = await apiFetch(`/user/search?username=${val}`);
+            const data = await apiFetch<SocialProfile[]>(`/user/search?username=${val}`);
             setResults(data);
         } catch (err) {
             console.error(err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const acceptRequest = async (requestorId: string) => {
+        try {
+            await apiFetch(`/user/friend/accept?requestor_id=${requestorId}`, { method: "POST" });
+            setPendingRequests((prev) => prev.filter((req) => req.requestor_id !== requestorId));
+            await loadSocialData();
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    const declineRequest = async (requestorId: string) => {
+        try {
+            await apiFetch(`/user/friend/decline?requestor_id=${requestorId}`, { method: "POST" });
+            setPendingRequests((prev) => prev.filter((req) => req.requestor_id !== requestorId));
+            await loadSocialData();
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    const sendRequest = async (friendId: string) => {
+        try {
+            await apiFetch(`/user/friend/request?friend_id=${friendId}`, { method: "POST" });
+            setSuggestions((prev) => prev.filter((item) => item.id !== friendId));
+        } catch (err) {
+            console.error(err);
         }
     };
 
@@ -61,6 +128,68 @@ export default function ConversationList({
 
             {/* List Area */}
             <div className="flex-1 overflow-y-auto custom-scrollbar">
+                {!query && pendingRequests.length > 0 && (
+                    <div className="px-3 pt-3 pb-1 space-y-2">
+                        <p className="text-[10px] uppercase tracking-widest text-amber-400 font-black">Friend Requests</p>
+                        {pendingRequests.map((req) => (
+                            <div key={req.requestor_id} className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+                                <div className="flex items-center gap-2">
+                                    <img
+                                        src={req.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${req.username || req.requestor_id}`}
+                                        className="w-8 h-8 rounded-full border border-slate-700"
+                                        alt="request-avatar"
+                                    />
+                                    <div className="min-w-0">
+                                        <p className="text-xs text-slate-200 font-semibold truncate">@{req.username || "unknown"}</p>
+                                        <p className="text-[10px] text-slate-500 truncate">{req.display_name || "Wants to connect"}</p>
+                                    </div>
+                                </div>
+                                <div className="mt-2 flex gap-2">
+                                    <button
+                                        onClick={() => acceptRequest(req.requestor_id)}
+                                        className="flex-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black uppercase tracking-wider py-1.5 hover:bg-emerald-600/30"
+                                    >
+                                        Accept
+                                    </button>
+                                    <button
+                                        onClick={() => declineRequest(req.requestor_id)}
+                                        className="flex-1 rounded-lg bg-rose-600/10 border border-rose-500/30 text-rose-300 text-[10px] font-black uppercase tracking-wider py-1.5 hover:bg-rose-600/20"
+                                    >
+                                        Decline
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {!query && suggestions.length > 0 && (
+                    <div className="px-3 pt-3 pb-1 space-y-2">
+                        <p className="text-[10px] uppercase tracking-widest text-sky-400 font-black">People You May Know</p>
+                        {suggestions.map((u) => (
+                            <div key={u.id} className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
+                                <div className="flex items-center gap-2">
+                                    <img
+                                        src={u.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`}
+                                        className="w-8 h-8 rounded-full border border-slate-700"
+                                        alt="suggestion-avatar"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-xs text-slate-200 font-semibold truncate">@{u.username}</p>
+                                        <p className="text-[10px] text-slate-500 truncate">{u.display_name || "Suggested contact"}</p>
+                                    </div>
+                                    <button
+                                        onClick={() => sendRequest(u.id)}
+                                        className="rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-300 text-[10px] font-black uppercase tracking-wider px-2 py-1 hover:bg-sky-600/30"
+                                    >
+                                        Add
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
                 {/* ☁️ Cloud của tôi (Zalo Style) */}
                 {!query && (
                     <div
@@ -87,16 +216,47 @@ export default function ConversationList({
 
                 <div className="h-px bg-slate-700/30 mx-4 my-2"></div>
 
+                {!query && friends.length > 0 && (
+                    <div className="px-2 pb-3">
+                        <p className="px-1 pb-2 text-[10px] uppercase tracking-widest text-slate-500 font-black">Friends</p>
+                        {friends.map((u) => (
+                            <div
+                                key={u.id}
+                                onClick={() => onSelectFriend(u)}
+                                className="flex items-center gap-3 p-3 my-1 rounded-xl cursor-pointer hover:bg-slate-800/80 transition-all group"
+                            >
+                                <div className="relative">
+                                    <img src={u.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} className="w-10 h-10 rounded-full border border-slate-700" alt="friend-avatar" />
+                                    <div className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-slate-900 rounded-full shadow-sm"></div>
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="font-bold text-slate-100 truncate group-hover:text-sky-400">@{u.username}</p>
+                                    <p className="text-xs text-slate-500 truncate">{u.display_name || "Tap to open chat"}</p>
+                                </div>
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onViewProfile(u.id);
+                                    }}
+                                    className="text-[10px] text-slate-400 hover:text-sky-400 font-bold uppercase tracking-wide"
+                                >
+                                    Profile
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
                 {loading && <div className="p-4 text-center text-xs text-slate-500 animate-pulse">Searching friends...</div>}
 
                 {!loading && results.length === 0 && query.length >= 2 && (
                     <div className="p-8 text-center text-slate-500 text-sm italic">No users found.</div>
                 )}
 
-                {results.map((u) => (
+                {results.map((u: SocialProfile) => (
                     <div
                         key={u.id}
-                        onClick={() => onViewProfile(u.id)}
+                        onClick={() => onSelectFriend(u)}
                         className="flex items-center gap-3 p-3 mx-2 my-1 rounded-xl cursor-pointer hover:bg-slate-800/80 transition-all group"
                     >
                         <div className="relative">
@@ -106,9 +266,17 @@ export default function ConversationList({
                         <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-center">
                                 <p className="font-bold text-slate-100 truncate group-hover:text-sky-400">@{u.username}</p>
-                                <span className="text-[10px] text-slate-500 italic">View Profile</span>
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onViewProfile(u.id);
+                                    }}
+                                    className="text-[10px] text-slate-500 hover:text-sky-400 italic"
+                                >
+                                    View Profile
+                                </button>
                             </div>
-                            <p className="text-xs text-slate-400 truncate">Nhấn để xem thông tin cá nhân...</p>
+                            <p className="text-xs text-slate-400 truncate">Tap to open chat</p>
                         </div>
                     </div>
                 ))}

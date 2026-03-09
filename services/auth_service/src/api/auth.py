@@ -1,5 +1,7 @@
 import uuid
+import json
 import redis
+import aio_pika
 from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -28,6 +30,30 @@ def sync_token_version_to_redis(user_id: str, version: int):
         # Do not block auth flow if cache is temporarily unavailable.
         pass
 
+
+async def emit_profile_sync_event(user: User) -> None:
+    try:
+        connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
+        async with connection:
+            channel = await connection.channel()
+            exchange = await channel.declare_exchange("messenger_events", aio_pika.ExchangeType.TOPIC)
+            payload = {
+                "id": str(user.id),
+                "username": user.username,
+                "display_name": user.username,
+                "is_public": True,
+            }
+            await exchange.publish(
+                aio_pika.Message(
+                    body=json.dumps(payload).encode(),
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                ),
+                routing_key="user.profile.sync",
+            )
+    except Exception:
+        # Do not fail auth flow if event bus is temporarily unavailable.
+        pass
+
 @router.post("/register", response_model=schemas.UserOut, status_code=status.HTTP_201_CREATED)
 async def register(user_in: schemas.UserCreate, db: AsyncSession = Depends(get_db)):
     res = await db.execute(select(User).filter(
@@ -47,6 +73,7 @@ async def register(user_in: schemas.UserCreate, db: AsyncSession = Depends(get_d
     await db.refresh(new_user)
     
     sync_token_version_to_redis(str(new_user.id), new_user.token_version)
+    await emit_profile_sync_event(new_user)
     return new_user
 
 @router.post("/login", response_model=schemas.Token)
@@ -67,6 +94,7 @@ async def login(user_in: schemas.UserLogin, db: AsyncSession = Depends(get_db)):
     refresh_token = security.create_refresh_token(str(user.id), user.token_version)
     
     sync_token_version_to_redis(str(user.id), user.token_version)
+    await emit_profile_sync_event(user)
 
     return {
         "access_token": access_token,

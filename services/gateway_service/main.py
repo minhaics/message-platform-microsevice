@@ -20,7 +20,7 @@ client = httpx.AsyncClient(timeout=settings.HTTP_TIMEOUT_SECONDS)
 
 @app.on_event("shutdown")
 async def shutdown():
-    await client.close()
+    await client.aclose()
 
 async def forward_request(service_name: str, target_url: str, method: str, headers: dict, params: dict, content: bytes):
     """Actual forwarding logic to be wrapped by Circuit Breaker."""
