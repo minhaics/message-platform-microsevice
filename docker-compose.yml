@@ -79,12 +79,14 @@ services:
       CHAT_SERVICE_URL: http://chat-service:8000
       STORAGE_SERVICE_URL: http://storage-service:8000
       NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      SEARCH_SERVICE_URL: http://search-service:8000
       AUTH_SECRET_KEY: "7b8a9c2d1e4f3a2b1c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a"
     depends_on:
       - redis
       - auth-service
       - storage-service
       - notification-service
+      - search-service
     networks:
       - messenger-network
 
@@ -163,6 +165,24 @@ services:
       RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
     depends_on:
       - rabbitmq
+    networks:
+      - messenger-network
+
+  # 🔍 Search Service (Intelligence Layer)
+  search-service:
+    build:
+      context: ./services/search_service
+    container_name: messenger-search
+    ports:
+      - "8006:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      SEARCH_DB_NAME: search_db
+      DB_USER: admin
+      DB_PASSWORD: admin_password
+    depends_on:
+      - postgres
     networks:
       - messenger-network
 

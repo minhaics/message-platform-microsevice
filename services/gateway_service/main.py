@@ -24,6 +24,7 @@ SERVICES = {
     "chat": os.getenv("CHAT_SERVICE_URL", "http://localhost:8003"),
     "storage": os.getenv("STORAGE_SERVICE_URL", "http://localhost:8004"),
     "notification": os.getenv("NOTIFICATION_SERVICE_URL", "http://localhost:8005"),
+    "search": os.getenv("SEARCH_SERVICE_URL", "http://search-service:8000"),
 }
 
 # 🛠️ Async HTTP Client (Pooled for high performance)
