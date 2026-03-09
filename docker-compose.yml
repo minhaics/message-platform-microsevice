@@ -146,6 +146,7 @@ services:
       DB_USER: admin
       DB_PASSWORD: admin_password
       MINIO_ENDPOINT: messenger-minio:9000
+      MINIO_PUBLIC_ENDPOINT: localhost:9000
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin_password
     depends_on:

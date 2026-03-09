@@ -7,6 +7,7 @@ load_dotenv()
 
 # 📦 MinIO Configuration
 MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "localhost:9000")
+MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT", "localhost:9000")
 MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
 MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin_password")
 BUCKET_NAME = "messenger-uploads"
@@ -27,8 +28,16 @@ def init_storage():
 
 def get_presigned_upload_url(object_name: str, expires: int = 3600):
     """Generate a URL for the client to PUT the file directly."""
-    return client.presigned_put_object(BUCKET_NAME, object_name, expires=timedelta(seconds=expires))
+    url = client.presigned_put_object(BUCKET_NAME, object_name, expires=timedelta(seconds=expires))
+    # 🔌 Swap internal endpoint with Public endpoint if they differ
+    if MINIO_ENDPOINT != MINIO_PUBLIC_ENDPOINT:
+        url = url.replace(MINIO_ENDPOINT, MINIO_PUBLIC_ENDPOINT)
+    return url
 
 def get_presigned_download_url(object_name: str, expires: int = 3600):
     """Generate a temporary URL to view the file."""
-    return client.presigned_get_object(BUCKET_NAME, object_name, expires=timedelta(seconds=expires))
+    url = client.presigned_get_object(BUCKET_NAME, object_name, expires=timedelta(seconds=expires))
+    # 🔌 Swap internal endpoint with Public endpoint if they differ
+    if MINIO_ENDPOINT != MINIO_PUBLIC_ENDPOINT:
+        url = url.replace(MINIO_ENDPOINT, MINIO_PUBLIC_ENDPOINT)
+    return url
