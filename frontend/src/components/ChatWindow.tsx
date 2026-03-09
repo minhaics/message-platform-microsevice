@@ -18,18 +18,38 @@ export default function ChatWindow({ friendId, friendName }: { friendId: string,
 
         const isCloud = friendId === "my-cloud";
 
+        // 🕰️ Load History first
+        const loadHistory = async () => {
+            try {
+                const history = await apiFetch(`/chat/history/${userId}/${friendId}`);
+                const normalized = history.map((m: any) => ({
+                    ...m,
+                    sender_id: m.sender_id === userId ? "me" : m.sender_id
+                }));
+                setMessages(normalized);
+            } catch (err) {
+                console.error("History fail:", err);
+            }
+        };
+        loadHistory();
+
         const ws = new WebSocket(`ws://localhost:8003/ws/${userId}`);
         socketRef.current = ws;
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
+            const normalizedMsg = {
+                ...data,
+                sender_id: data.sender_id === userId ? "me" : data.sender_id
+            };
+
             if (isCloud) {
                 if (data.sender_id === userId && data.receiver_id === userId) {
-                    setMessages((prev) => [...prev, data]);
+                    setMessages((prev) => [...prev, normalizedMsg]);
                 }
             } else {
                 if (data.sender_id === friendId || data.receiver_id === friendId) {
-                    setMessages((prev) => [...prev, data]);
+                    setMessages((prev) => [...prev, normalizedMsg]);
                 }
             }
         };

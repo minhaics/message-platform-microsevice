@@ -15,7 +15,7 @@ class Message(Base):
     __tablename__ = "messages"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    conversation_id = Column(UUID(as_uuid=True), index=True)
     sender_id = Column(UUID(as_uuid=True), index=True, nullable=False)
+    receiver_id = Column(UUID(as_uuid=True), index=True, nullable=False)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)

@@ -81,20 +81,52 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
             data = await websocket.receive_text()
             message_data = json.loads(data)
             
-            # 💾 Save to DB (Simplified for now)
-            # receiver_id = message_data.get("receiver_id")
-            # content = message_data.get("content")
+            # 💾 Save to DB (Real persistence for "Stable Cloud")
+            receiver_id = message_data.get("receiver_id")
+            content = message_data.get("content")
             
+            async with AsyncSession(engine) as session:
+                new_msg = models.Message(
+                    sender_id=uuid.UUID(user_id),
+                    receiver_id=uuid.UUID(receiver_id) if receiver_id != "my-cloud" else uuid.UUID(user_id),
+                    content=content
+                )
+                session.add(new_msg)
+                await session.commit()
+
             # 📢 Broadcast via Redis (So all nodes see it)
             redis_client.publish("chat_messages", json.dumps({
                 "sender_id": user_id,
-                "receiver_id": message_data.get("receiver_id"),
-                "content": message_data.get("content"),
-                "timestamp": str(uuid.uuid4()) # Fake timestamp for now
+                "receiver_id": receiver_id,
+                "content": content,
+                "timestamp": str(datetime.now())
             }))
             
     except WebSocketDisconnect:
         manager.disconnect(user_id)
+@app.get("/chat/history/{user_id}/{target_id}")
+async def get_history(user_id: str, target_id: str, db: AsyncSession = Depends(get_db)):
+    """Fetch previous messages for a stable experience."""
+    u_id = uuid.UUID(user_id)
+    
+    if target_id == "my-cloud":
+        # Self-messages (Cloud)
+        query = select(models.Message).filter(
+            models.Message.sender_id == u_id,
+            models.Message.receiver_id == u_id
+        ).order_by(models.Message.created_at.asc())
+    else:
+        # P2P Messages
+        t_id = uuid.UUID(target_id)
+        query = select(models.Message).filter(
+            ((models.Message.sender_id == u_id) & (models.Message.receiver_id == t_id)) |
+            ((models.Message.sender_id == t_id) & (models.Message.receiver_id == u_id))
+        ).order_by(models.Message.created_at.asc())
+    
+    res = await db.execute(query)
+    messages = res.scalars().all()
+    return messages
+
 @app.get("/chat/health")
 async def health():
     return {"status": "Chat Service is alive"}
