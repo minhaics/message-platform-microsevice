@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { apiFetch } from "@/lib/api";
-import FriendSearch from "@/components/FriendSearch";
+import ConversationList from "@/components/ConversationList";
+import ChatWindow from "@/components/ChatWindow";
 import FileUploader from "@/components/FileUploader";
 import NotificationCenter from "@/components/NotificationCenter";
-import ChatWindow from "@/components/ChatWindow";
 import MessageSearch from "@/components/MessageSearch";
 
 export default function Dashboard() {
@@ -23,98 +22,101 @@ export default function Dashboard() {
             router.push("/login");
             return;
         }
-
         setUser(JSON.parse(storedUser));
     }, [router]);
 
-    const handleLogout = async (allDevices: boolean = false) => {
-        // 🚪 Call Gateway -> Auth /logout
+    const handleLogout = async (allDevices: boolean) => {
         try {
             await apiFetch("/auth/logout", {
                 method: "POST",
                 body: JSON.stringify({ all_devices: allDevices }),
             });
-        } catch (e) {
-            console.error("Logout error", e);
+            localStorage.clear();
+            router.push("/login");
+        } catch (err) {
+            console.error("Logout failed:", err);
+            localStorage.clear();
+            router.push("/login");
         }
-
-        localStorage.clear();
-        router.push("/login?message=Logged out successfully");
     };
 
-    if (!user) return <div className="text-slate-200">Loading Identity...</div>;
+    if (!user) return null;
 
     return (
-        <div className="min-h-screen bg-slate-900 p-8 text-slate-100 flex flex-col items-center justify-center">
+        <div className="h-screen w-screen bg-slate-950 text-slate-200 flex overflow-hidden">
             <NotificationCenter />
-            <div className="max-w-4xl w-full bg-slate-800 rounded-3xl p-12 border border-slate-700 shadow-3xl text-center space-y-8">
-                <div className="inline-block p-4 bg-emerald-500/10 rounded-full">
-                    <svg className="w-16 h-16 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
+
+            {/* Column 1: Conversation List (Sidebar) */}
+            <ConversationList onSelectFriend={(f) => setSelectedFriend(f)} />
+
+            {/* Column 2: Main Chat Area */}
+            <div className="flex-1 flex flex-col bg-slate-900 border-r border-slate-700/50">
+                {selectedFriend ? (
+                    <ChatWindow friendId={selectedFriend.id} friendName={selectedFriend.username} />
+                ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center p-10 space-y-6">
+                        <div className="w-32 h-32 bg-sky-500/10 rounded-full flex items-center justify-center border border-sky-500/20">
+                            <svg className="w-16 h-16 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                            </svg>
+                        </div>
+                        <div className="max-w-xs">
+                            <h2 className="text-2xl font-black text-white italic">Welcome, @{user.username}</h2>
+                            <p className="text-sm text-slate-500 mt-2">Pick a friend from the left sidebar to start messaging with real-time microservices.</p>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Column 3: Tools & Profile (Right Sidebar) */}
+            <div className="w-80 h-full bg-slate-950 p-6 flex flex-col overflow-y-auto custom-scrollbar space-y-8">
+                {/* User Profile Summary */}
+                <div className="text-center space-y-4">
+                    <div className="relative inline-block">
+                        <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`} className="w-20 h-20 rounded-full border-2 border-emerald-500 shadow-xl mx-auto" alt="me" />
+                        <div className="absolute bottom-1 right-1 w-5 h-5 bg-emerald-500 border-4 border-slate-950 rounded-full"></div>
+                    </div>
+                    <div>
+                        <h3 className="font-bold text-white uppercase tracking-wider text-sm">My Profile</h3>
+                        <p className="text-xs text-slate-500 italic">Senior Developer @ Messenger Cloud</p>
+                    </div>
                 </div>
 
-                <h1 className="text-4xl font-extrabold font-serif">Cloud Dashboard</h1>
-                <p className="text-lg text-slate-400">
-                    Hello, <span className="text-emerald-400 font-mono">@{user.username}</span>.
-                    Your unified microservices hub is ready.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
-                    <div className="space-y-6">
-                        <FriendSearch onSelectFriend={(f: any) => setSelectedFriend(f)} />
+                {/* Smart Cloud Features */}
+                <div className="space-y-6">
+                    <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Knowledge Search</p>
                         <MessageSearch />
+                    </div>
+
+                    <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Media Archive</p>
                         <FileUploader />
                     </div>
-
-                    <div className="space-y-6">
-                        <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700">
-                            <h2 className="text-xl font-bold text-emerald-400 mb-4">Cloud Status</h2>
-                            <div className="space-y-2 text-sm">
-                                <div className="flex justify-between">
-                                    <span className="text-slate-400">Identity:</span>
-                                    <span className="text-slate-200">Verified ✅</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-slate-400">Connection:</span>
-                                    <span className="text-emerald-500">Fast (8080/ Gateway)</span>
-                                </div>
-                            </div>
-                        </div>
-                        {selectedFriend ? (
-                            <ChatWindow friendId={selectedFriend.id} friendName={selectedFriend.username} />
-                        ) : (
-                            <div className="bg-slate-800 p-6 rounded-2xl border border-slate-700 h-full flex flex-col justify-center items-center text-center space-y-4">
-                                <div className="p-4 bg-sky-500/10 rounded-full">
-                                    <svg className="w-12 h-12 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z" />
-                                    </svg>
-                                </div>
-                                <h3 className="text-xl font-bold">Real-time Chat</h3>
-                                <p className="text-sm text-slate-400">Select a friend from search to start a real-time conversation.</p>
-                            </div>
-                        )}
-                    </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-8">
+                {/* System Actions */}
+                <div className="pt-6 border-t border-slate-800 flex flex-col gap-3">
                     <button
                         onClick={() => handleLogout(false)}
-                        className="p-4 bg-slate-700 hover:bg-slate-600 rounded-xl transition-all font-medium"
+                        className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold transition-all"
                     >
-                        Logout (Current session)
+                        Logout Session
                     </button>
                     <button
                         onClick={() => handleLogout(true)}
-                        className="p-4 bg-red-600/20 hover:bg-red-600/30 text-red-500 rounded-xl transition-all font-bold border border-red-500/30"
+                        className="w-full py-2.5 rounded-xl bg-red-600/10 hover:bg-red-600/20 text-red-500 border border-red-500/20 text-xs font-bold transition-all"
                     >
                         Logout Everywhere 🛡️
                     </button>
                 </div>
 
-                <p className="text-sm text-slate-500">
-                    Next step: <span className="text-sky-400 underline">Phase 3 - Friends & Profiles</span>
-                </p>
+                <div className="text-center">
+                    <p className="text-[9px] text-slate-600 font-mono tracking-tighter">
+                        CONNECTED TO GATEWAY:8080 <br />
+                        MODE: FULL_DISTRIBUTED
+                    </p>
+                </div>
             </div>
         </div>
     );
