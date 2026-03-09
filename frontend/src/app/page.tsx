@@ -4,9 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
+import { useAuthStore } from "@/store/useStore";
+
+type LoginResponse = {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in?: number;
+};
 
 export default function Home() {
   const router = useRouter();
+  const setAuthFromToken = useAuthStore((state) => state.setAuthFromToken);
   const [loading, setLoading] = useState(false);
 
   const handleGuestLogin = async () => {
@@ -25,19 +34,18 @@ export default function Home() {
       });
 
       // 2. Auto-Login
-      const data = await apiFetch("/auth/login", {
+      const data = await apiFetch<LoginResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ username, password }),
       });
 
-      // 3. Store Session
-      localStorage.setItem("access_token", data.access_token);
-      localStorage.setItem("user", JSON.stringify({ username }));
+      // 3. Store Session in global auth state
+      setAuthFromToken(data.access_token, username);
 
       // 🚀 Redirect to Dashboard
       router.push("/dashboard");
-    } catch (err: any) {
-      alert("Guest access failed: " + err.message);
+    } catch (err: unknown) {
+      alert("Guest access failed: " + (err instanceof Error ? err.message : "Unknown error"));
     } finally {
       setLoading(false);
     }

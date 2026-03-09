@@ -1,98 +1,109 @@
-import os
 import httpx
 from fastapi import FastAPI, Request, HTTPException, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
-from auth_middleware import verify_jwt_and_version, rate_limit_middleware
+from src.core.config import settings
+from src.middleware.auth import verify_jwt_and_version, rate_limit_middleware
+from src.utils.circuit_breaker import registry
 
-# 🚀 Init API Gateway (The Gateway Guardian)
-app = FastAPI(title="Messenger API Gateway", version="1.0.0")
+app = FastAPI(title=settings.PROJECT_NAME, version=settings.PROJECT_VERSION)
 
-# 🌐 CORS: Only allow our trusted Frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # In production, set to your FE domain
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# 🗺️ Internal Service Mappings (Using Docker Service Names preferably)
-SERVICES = {
-    "auth": os.getenv("AUTH_SERVICE_URL", "http://localhost:8001"),
-    "user": os.getenv("USER_SERVICE_URL", "http://localhost:8002"),
-    "chat": os.getenv("CHAT_SERVICE_URL", "http://localhost:8003"),
-    "storage": os.getenv("STORAGE_SERVICE_URL", "http://localhost:8004"),
-    "notification": os.getenv("NOTIFICATION_SERVICE_URL", "http://localhost:8005"),
-    "search": os.getenv("SEARCH_SERVICE_URL", "http://search-service:8000"),
-}
-
-# 🛠️ Async HTTP Client (Pooled for high performance)
-client = httpx.AsyncClient(timeout=10.0)
+client = httpx.AsyncClient(timeout=settings.HTTP_TIMEOUT_SECONDS)
 
 @app.on_event("shutdown")
 async def shutdown():
     await client.close()
 
-# 🛡️ GLOBAL HANDLER: Dynamic Proxy with Security check
-@app.api_route("/{service_name}/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
+async def forward_request(service_name: str, target_url: str, method: str, headers: dict, params: dict, content: bytes):
+    """Actual forwarding logic to be wrapped by Circuit Breaker."""
+    response = await client.request(
+        method=method,
+        url=target_url,
+        headers=headers,
+        params=params,
+        content=content
+    )
+    # Circuit breaker counts 5xx errors as failures
+    if response.status_code >= 500:
+        raise httpx.HTTPStatusError(f"Server Error {response.status_code}", request=None, response=response)
+    return response
+
+@app.api_route(
+    "/{service_name}/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"],
+)
 async def gateway_proxy(
     request: Request, 
     service_name: str, 
     path: str,
     _rate_limit = Depends(rate_limit_middleware)
 ):
-    """
-    ULTIMATE PROXY:
-    1. Check if service is valid.
-    2. Check auth if not a public route.
-    3. Forward to backend service.
-    """
-    # 🕵️ Step 1: Destination Check
-    if service_name not in SERVICES:
+    if service_name not in settings.SERVICES:
         raise HTTPException(status_code=404, detail=f"Service '{service_name}' not found.")
 
-    # 🛡️ Step 2: Security Check (Auth Guard)
-    # Public endpoints: auth/login, auth/register, auth/health
-    is_public = (service_name == "auth" and path in ["login", "register", "health"]) or (path == "health")
+    normalized_path = path.strip("/")
+    is_public = (
+        (service_name == "auth" and normalized_path in {"login", "register", "refresh", "health"})
+        or normalized_path == "health"
+    )
     
     user_payload = None
     if not is_public:
-        # 🔐 Verify JWT & Revocation (Redis check)
         user_payload = await verify_jwt_and_version(request)
         if not user_payload:
             raise HTTPException(status_code=401, detail="Authentication required.")
 
-    # 🚀 Step 3: Forward Request (Proxy)
-    target_url = f"{SERVICES[service_name]}/{service_name}/{path}"
+    target_url = f"{settings.SERVICES[service_name]}/{service_name}/{normalized_path}"
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in ["host", "content-length"]}
     
-    # Copy headers (Forwarding JWT and User ID for microservices)
-    headers = dict(request.headers)
     if user_payload:
         headers["X-User-ID"] = user_payload.get("sub")
         headers["X-User-Name"] = user_payload.get("username")
 
+    # 🛡️ CIRCUIT BREAKER PROTECTION
+    breaker = registry.get_breaker(service_name)
     try:
-        # Transparent proxying of the body and method
         content = await request.body()
-        response = await client.request(
-            method=request.method,
-            url=target_url,
-            headers=headers,
-            params=request.query_params,
-            content=content
+        response = await breaker.call(
+            forward_request,
+            service_name,
+            target_url,
+            request.method,
+            headers,
+            request.query_params,
+            content
         )
         
-        # 📦 Return the sub-service response
-        return JSONResponse(
+        response_headers = {
+            k: v
+            for k, v in response.headers.items()
+            if k.lower() not in {"content-length", "transfer-encoding", "connection"}
+        }
+        return Response(
+            content=response.content,
             status_code=response.status_code,
-            content=response.json() if "application/json" in response.headers.get("content-type", "") else response.text
+            headers=response_headers,
+            media_type=response.headers.get("content-type"),
         )
 
+    except HTTPException:
+        raise
     except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail=f"Error connecting to '{service_name}' service: {exc}")
+        raise HTTPException(status_code=502, detail=f"Service connection failure: {exc}")
+    except Exception as exc:
+        # If circuit is open or service is down
+        error_msg = str(exc)
+        status_code = 503 if "OPEN" in error_msg else 502
+        raise HTTPException(status_code=status_code, detail=f"Resilience Trigger: {error_msg}")
 
-# 🏥 Gateway Health Check
 @app.get("/health")
 async def health():
-    return {"status": "Gateway is online (Guardian Mode)", "services": list(SERVICES.keys())}
+    return {"status": "Gateway is online (Resilient Mode)", "version": settings.PROJECT_VERSION}

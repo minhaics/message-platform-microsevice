@@ -94,6 +94,10 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8000
       SEARCH_SERVICE_URL: http://search-service:8000
       AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change_me_in_env}
+      REQUIRE_TOKEN_VERSION_CACHE: ${REQUIRE_TOKEN_VERSION_CACHE:-true}
+      RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-200}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      HTTP_TIMEOUT_SECONDS: ${HTTP_TIMEOUT_SECONDS:-5}
     depends_on:
       redis:
         condition: service_healthy

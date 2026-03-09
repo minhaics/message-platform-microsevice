@@ -4,34 +4,56 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { useAuthStore } from "@/store/useStore";
+import { z } from "zod";
+
+const loginSchema = z.object({
+    username: z.string().min(3, "Username or email is required."),
+    password: z.string().min(6, "Password must be at least 6 characters."),
+});
+
+type LoginForm = z.infer<typeof loginSchema>;
+
+type LoginResponse = {
+    access_token: string;
+    refresh_token: string;
+    token_type: string;
+    expires_in?: number;
+};
 
 export default function Login() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const [formData, setFormData] = useState({ username: "", password: "" });
+    const setAuthFromToken = useAuthStore((state) => state.setAuthFromToken);
+    const [formData, setFormData] = useState<LoginForm>({ username: "", password: "" });
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const message = searchParams.get("message");
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const parsed = loginSchema.safeParse(formData);
+        if (!parsed.success) {
+            setError(parsed.error.issues[0]?.message || "Invalid form data.");
+            return;
+        }
+
         setLoading(true);
         setError(null);
 
         try {
             // 🚀 Post to Gateway -> Auth Service /login
-            const data = await apiFetch("/auth/login", {
+            const data = await apiFetch<LoginResponse>("/auth/login", {
                 method: "POST",
-                body: JSON.stringify(formData),
+                body: JSON.stringify(parsed.data),
             });
 
-            // 🎟️ Store Token & User (Auth successfully)
-            localStorage.setItem("access_token", data.access_token);
-            localStorage.setItem("user", JSON.stringify({ username: formData.username }));
+            // 🎟️ Store auth in global state (+ legacy localStorage compatibility)
+            setAuthFromToken(data.access_token, parsed.data.username);
 
             router.push("/dashboard");
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : "Login failed.");
         } finally {
             setLoading(false);
         }
@@ -56,12 +78,12 @@ export default function Login() {
 
                 <form onSubmit={handleSubmit} className="space-y-4 text-slate-200">
                     <div>
-                        <label className="block text-sm font-medium mb-1">Username</label>
+                        <label className="block text-sm font-medium mb-1">Username or Email</label>
                         <input
                             type="text"
                             required
                             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 outline-none focus:border-sky-500 transition-all"
-                            placeholder="seniordev_99"
+                            placeholder="seniordev_99 or alex@bigtech.com"
                             onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                         />
                     </div>

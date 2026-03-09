@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { useAuthStore } from "@/store/useStore";
 import ConversationList from "@/components/ConversationList";
 import ChatWindow from "@/components/ChatWindow";
 import ConversationInfo from "@/components/ConversationInfo";
@@ -10,41 +10,49 @@ import NotificationCenter from "@/components/NotificationCenter";
 import SideNav from "@/components/SideNav";
 import ProfileModal from "@/components/ProfileModal";
 
+type DashboardUser = {
+    id?: string;
+    sub?: string;
+    username: string;
+};
+
+type FriendSummary = {
+    id: string;
+    username: string;
+};
+
 export default function Dashboard() {
     const router = useRouter();
-    const [user, setUser] = useState<any>(null);
-    const [selectedFriend, setSelectedFriend] = useState<any>(null);
-    const [currentMessages, setCurrentMessages] = useState<any[]>([]);
+    const user = useAuthStore((state) => state.user) as DashboardUser | null;
+    const token = useAuthStore((state) => state.token);
+    const [selectedFriend, setSelectedFriend] = useState<FriendSummary | null>(null);
+    const [currentMessages, setCurrentMessages] = useState<unknown[]>([]);
     const [profileToView, setProfileToView] = useState<string | null>(null);
+    const viewerId = user?.id || user?.sub || "";
 
-    const handleMessagesUpdate = useCallback((msgs: any[]) => {
+    const handleMessagesUpdate = useCallback((msgs: unknown[]) => {
         setCurrentMessages(msgs);
     }, []);
 
     useEffect(() => {
-        const storedUser = localStorage.getItem("user");
-        const token = localStorage.getItem("access_token");
-
-        if (!storedUser || !token) {
-            router.push("/login");
-            return;
+        if (!user || !token) {
+            router.replace("/login");
         }
-        setUser(JSON.parse(storedUser));
-    }, [router]);
+    }, [user, token, router]);
 
-    if (!user) return null;
+    if (!user || !token) return null;
 
     return (
         <div className="h-screen w-screen bg-slate-950 text-slate-200 flex overflow-hidden font-sans">
             <NotificationCenter />
 
             {/* Column 0: Navigation Rail */}
-            <SideNav user={user} onViewProfile={() => setProfileToView(user.id || user.sub)} />
+            <SideNav user={user} onViewProfile={() => setProfileToView(viewerId)} />
 
             {/* Column 1: Global Search & Contacts (Sidebar) */}
             <ConversationList
                 onSelectFriend={(f) => {
-                    setSelectedFriend(f);
+                    setSelectedFriend(f as FriendSummary);
                     setCurrentMessages([]);
                 }}
                 onViewProfile={(uid) => setProfileToView(uid)}
@@ -84,12 +92,12 @@ export default function Dashboard() {
 
             {/* Profile Modal Overlay */}
             {profileToView && (
-                <ProfileModal
-                    userId={profileToView}
-                    currentUserId={user.id || user.sub}
-                    onClose={() => setProfileToView(null)}
-                />
-            )}
+                    <ProfileModal
+                        userId={profileToView}
+                        currentUserId={viewerId}
+                        onClose={() => setProfileToView(null)}
+                    />
+                )}
         </div>
     );
 }

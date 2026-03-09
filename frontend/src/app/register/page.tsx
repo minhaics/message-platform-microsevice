@@ -4,15 +4,33 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { z } from "zod";
+
+const registerSchema = z.object({
+    username: z
+        .string()
+        .min(3, "Username must be at least 3 characters.")
+        .max(50, "Username is too long."),
+    email: z.string().email("Please provide a valid email."),
+    password: z.string().min(6, "Password must be at least 6 characters."),
+});
+
+type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function Register() {
     const router = useRouter();
-    const [formData, setFormData] = useState({ username: "", email: "", password: "" });
+    const [formData, setFormData] = useState<RegisterForm>({ username: "", email: "", password: "" });
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const parsed = registerSchema.safeParse(formData);
+        if (!parsed.success) {
+            setError(parsed.error.issues[0]?.message || "Invalid registration data.");
+            return;
+        }
+
         setLoading(true);
         setError(null);
 
@@ -20,12 +38,12 @@ export default function Register() {
             // 🚀 Post to Gateway -> Auth Service /register
             await apiFetch("/auth/register", {
                 method: "POST",
-                body: JSON.stringify(formData),
+                body: JSON.stringify(parsed.data),
             });
             // 📍 Redirect to login on success
             router.push("/login?message=Registered successfully. Please login.");
-        } catch (err: any) {
-            setError(err.message);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : "Registration failed.");
         } finally {
             setLoading(false);
         }
