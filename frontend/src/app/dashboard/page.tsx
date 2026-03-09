@@ -8,6 +8,7 @@ import FriendSearch from "@/components/FriendSearch";
 import FileUploader from "@/components/FileUploader";
 import NotificationCenter from "@/components/NotificationCenter";
 import ChatWindow from "@/components/ChatWindow";
+import MessageSearch from "@/components/MessageSearch";
 
 export default function Dashboard() {
     const router = useRouter();
@@ -61,7 +62,8 @@ export default function Dashboard() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
                     <div className="space-y-6">
-                        <FriendSearch />
+                        <FriendSearch onSelectFriend={(f: any) => setSelectedFriend(f)} />
+                        <MessageSearch />
                         <FileUploader />
                     </div>
 
