@@ -1,76 +1,89 @@
-version: '3.8'
-
 services:
-  # 🏠 Database Cluster (Simulating isolated RDS instances)
+  # Database cluster (isolated DB-per-service pattern)
   postgres:
     image: postgres:15-alpine
     container_name: messenger-postgres
     restart: always
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin_password
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-admin_password}
     ports:
-      - "5433:5432"
+      - "${POSTGRES_EXPOSE_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-admin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - messenger-network
 
-  # 🧠 Memory Matrix (Presence, Pub/Sub, Cache)
+  # Cache and presence
   redis:
     image: redis:7-alpine
     container_name: messenger-redis
     restart: always
-    ports:
-      - "6379:6379"
     command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - messenger-network
 
-  # 🐇 Event Bus (RabbitMQ with Management UI)
+  # Event bus
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: messenger-rabbitmq
     restart: always
     ports:
-      - "5672:5672" # AMQP
-      - "15672:15672" # Management UI
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - messenger-network
 
-  # 📦 Object Storage (MinIO - S3 Compatible)
+  # Object storage
   minio:
     image: minio/minio
     container_name: messenger-minio
     restart: always
     ports:
-      - "9000:9000" # API
-      - "9001:9001" # Console UI
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin_password
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin_password}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
     networks:
       - messenger-network
 
-  # 🛡️ API Gateway Service (Guardian Mode)
+  # API gateway
   gateway-service:
     build:
       context: ./services/gateway_service
     container_name: messenger-gateway
     restart: always
     ports:
-      - "8080:8000"
+      - "${GATEWAY_PORT:-8080}:8000"
     environment:
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -80,148 +93,191 @@ services:
       STORAGE_SERVICE_URL: http://storage-service:8000
       NOTIFICATION_SERVICE_URL: http://notification-service:8000
       SEARCH_SERVICE_URL: http://search-service:8000
-      AUTH_SECRET_KEY: "7b8a9c2d1e4f3a2b1c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a"
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change_me_in_env}
     depends_on:
-      - redis
-      - auth-service
-      - storage-service
-      - notification-service
-      - search-service
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      user-service:
+        condition: service_started
+      chat-service:
+        condition: service_started
+      storage-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+      search-service:
+        condition: service_started
     networks:
       - messenger-network
 
-  # 🔐 Auth Service (Identity Layer)
+  # Auth service
   auth-service:
     build:
       context: ./services/auth_service
     container_name: messenger-auth
     restart: always
     ports:
-      - "8001:8000"
+      - "${AUTH_SERVICE_PORT:-8001}:8000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      AUTH_DB_NAME: auth_db
-      DB_USER: admin
-      DB_PASSWORD: admin_password
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-auth_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin_password}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change_me_in_env}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - messenger-network
 
-  # 👤 User Service (Social Layer)
+  # User service
   user-service:
     build:
-      context: ./services/user_service
+      context: .
+      dockerfile: ./services/user_service/Dockerfile
     container_name: messenger-user
     restart: always
     ports:
-      - "8002:8000"
+      - "${USER_SERVICE_PORT:-8002}:8000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
-      USER_DB_NAME: user_db
-      DB_USER: admin
-      DB_PASSWORD: admin_password
-      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
+      USER_DB_NAME: ${USER_DB_NAME:-user_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin_password}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - messenger-network
 
-  # 📦 Storage Service (Multimedia Layer)
+  # Chat service
+  chat-service:
+    build:
+      context: .
+      dockerfile: ./services/chat_service/Dockerfile
+    container_name: messenger-chat
+    restart: always
+    ports:
+      - "${CHAT_SERVICE_PORT:-8003}:8000"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CHAT_DB_NAME: ${CHAT_DB_NAME:-chat_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin_password}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+      USER_SERVICE_GRPC: user-service:50051
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+    networks:
+      - messenger-network
+
+  # Storage service
   storage-service:
     build:
       context: ./services/storage_service
     container_name: messenger-storage
+    restart: always
     ports:
-      - "8004:8000"
+      - "${STORAGE_SERVICE_PORT:-8004}:8000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
-      STORAGE_DB_NAME: storage_db
-      DB_USER: admin
-      DB_PASSWORD: admin_password
-      MINIO_ENDPOINT: messenger-minio:9000
-      MINIO_PUBLIC_ENDPOINT: localhost:9000
-      MINIO_ACCESS_KEY: minioadmin
-      MINIO_SECRET_KEY: minioadmin_password
+      STORAGE_DB_NAME: ${STORAGE_DB_NAME:-storage_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin_password}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin_password}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
     depends_on:
-      - postgres
-      - minio
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
     networks:
       - messenger-network
 
-  # 🔔 Notification Service (Event Hub)
+  # Notification service
   notification-service:
     build:
       context: ./services/notification_service
     container_name: messenger-notification
+    restart: always
     ports:
-      - "8005:8000"
+      - "${NOTIFICATION_SERVICE_PORT:-8005}:8000"
     environment:
-      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
     depends_on:
-      - rabbitmq
+      rabbitmq:
+        condition: service_healthy
     networks:
       - messenger-network
 
-  # 🔍 Search Service (Intelligence Layer)
+  # Search service
   search-service:
     build:
       context: ./services/search_service
     container_name: messenger-search
-    ports:
-      - "8006:8000"
-    environment:
-      DB_HOST: postgres
-      DB_PORT: 5432
-      SEARCH_DB_NAME: search_db
-      DB_USER: admin
-      DB_PASSWORD: admin_password
-    depends_on:
-      - postgres
-    networks:
-      - messenger-network
-
-  # 💬 Chat Service (Real-time Layer)
-  chat-service:
-    build:
-      context: ./services/chat_service
-    container_name: messenger-chat
     restart: always
     ports:
-      - "8003:8000"
+      - "${SEARCH_SERVICE_PORT:-8006}:8000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      CHAT_DB_NAME: chat_db
-      DB_USER: admin
-      DB_PASSWORD: admin_password
-      RABBITMQ_URL: amqp://guest:guest@messenger-rabbitmq:5672/
+      SEARCH_DB_NAME: ${SEARCH_DB_NAME:-search_db}
+      DB_USER: ${DB_USER:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-admin_password}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     networks:
       - messenger-network
 
-  # 🏙️ Frontend Layer (Next.js Application)
+  # Frontend
   frontend:
     build:
       context: ./frontend
     container_name: messenger-frontend
     restart: always
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8080
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      NEXT_PUBLIC_WS_CHAT_URL: ${NEXT_PUBLIC_WS_CHAT_URL:-ws://localhost:8003}
+      NEXT_PUBLIC_WS_NOTIFICATION_URL: ${NEXT_PUBLIC_WS_NOTIFICATION_URL:-ws://localhost:8005}
     depends_on:
-      - gateway-service
+      gateway-service:
+        condition: service_started
     volumes:
       - ./frontend:/app
       - /app/node_modules

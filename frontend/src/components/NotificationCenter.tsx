@@ -21,15 +21,17 @@ export default function NotificationCenter() {
         const payload = JSON.parse(window.atob(base64));
         const userId = payload.sub;
 
-        const ws = new WebSocket(`ws://localhost:8005/ws/notifications/${userId}`);
+        const notificationWsBase = process.env.NEXT_PUBLIC_WS_NOTIFICATION_URL || "ws://localhost:8005";
+        const ws = new WebSocket(`${notificationWsBase}/ws/notifications/${userId}`);
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
-            setNotifications((prev) => [...prev, { ...data, id: Date.now() }]);
+            const notificationId = Date.now();
+            setNotifications((prev) => [...prev, { ...data, id: notificationId }]);
 
             // Auto remove after 5s
             setTimeout(() => {
-                setNotifications((prev) => prev.filter(n => n.id !== data.id));
+                setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
             }, 5000);
         };
 

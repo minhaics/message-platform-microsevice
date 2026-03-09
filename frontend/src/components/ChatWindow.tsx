@@ -46,11 +46,19 @@ export default function ChatWindow({ friendId, friendName, onMessagesUpdate }: C
         };
         loadHistory();
 
-        const ws = new WebSocket(`ws://localhost:8003/ws/${sub}`);
+        const chatWsBase = process.env.NEXT_PUBLIC_WS_CHAT_URL || "ws://localhost:8003";
+        const ws = new WebSocket(`${chatWsBase}/ws/${sub}`);
         socketRef.current = ws;
 
         ws.onmessage = (event) => {
             const data = JSON.parse(event.data);
+
+            // Handle Security Errors (gRPC block)
+            if (data.error === "SECURITY_BLOCK") {
+                alert(data.message);
+                return;
+            }
+
             const normalizedMsg = {
                 ...data,
                 is_me: data.sender_id === sub,
